@@ -62,7 +62,9 @@ The program has evolved through several implementations:
 | `main_numba.py` | Numba compilation and two-pointer search |
 | `main_booker_sutherland.py` | Modular Diophantine search |
 | `main_bs_auto.py` | Automatic expansion without repeating completed search regions |
-| `main_bs_auto_hybrid.py` | Hybrid arbitrary-precision arithmetic and mathematical coverage reporting |
+| `main_bs_auto_hybrid.py` (previous) | Hybrid arbitrary-precision arithmetic and mathematical coverage reporting |
+| `main_bs_auto_hybrid.py` (previous) | Cached segmented factorization and reusable CRT plans |
+| `main_bs_auto_hybrid.py` (current) | Specialized exact prime-power cube roots |
 
 The latest version should be treated as the starting point for further development.
 
@@ -192,7 +194,14 @@ Default starting parameters:
 | Z_MAX | 100000 |
 | D growth factor | 2 |
 | Z growth factor | 2 |
-| SPF_LIMIT | 100000000 |
+| SPF_LIMIT | 100000000 (legacy limit; segmented prime-sieve ceiling capped at 1000000) |
+| Factorization backend | segmented |
+| Cube-root backend | specialized |
+| Search engine | optimized |
+| Target batch (maximum) | 8 |
+| Stage policy | fixed |
+| Factorization segment size | 1024 |
+| Cached segments per worker | 16 |
 | Block size | 250 |
 | Checkpoint frequency | 20 blocks |
 | Candidate batch size | 100000 |
@@ -312,46 +321,61 @@ The hybrid approach removes the principal arithmetic overflow limitation, but it
 
 ## 7. Modular cube roots and factorization
 
-For each pair \((n,d)\), the program factors
+The program factors each modulus into prime powers,
 
 \[
-d=\prod_i p_i^{e_i}.
+d=\prod_i p_i^{e_i},
 \]
 
-It calculates cube roots modulo the individual prime powers and combines them using the Chinese Remainder Theorem.
+then computes modular cube roots and combines them using the Chinese Remainder Theorem (CRT).
 
-Existing optimizations include:
+### Default backend: cached segmented factorization
 
-- A Numba-compiled smallest prime factor sieve (SPF).
-- Cached modular cube-root calculations.
-- Fast exponentiation for primes congruent to 2 modulo 3 when applicable.
-- Early rejection of cubic nonresidues for suitable primes.
-- SymPy `nthroot_mod()` for more complicated cases.
-- SymPy `factorint()` as a fallback beyond the SPF limit.
-- Caching of some factorization results.
+The previous implementation decomposed the same modulus repeatedly for different target integers, and allocated a full SPF array in every worker. The new implementation exploits the existing scheduling order (blocks of d, then target integers):
 
-The default SPF limit is 100 million, as configured in the supplied source code.
+1. Divide the positive moduli into aligned segments of 1,024 consecutive integers.
+2. Generate primes lazily using the Numba-compiled smallest-prime-factor sieve, up to the square root of the segment endpoint or the configured ceiling.
+3. For each small prime, strip all its powers from the multiples in the segment. If the sieve reached the square root of the endpoint, every remaining factor greater than one is prime. Otherwise, use SymPy factorization for residuals that cannot be certified prime by trial division.
+4. Construct CRT plans containing the prime, prime power, preceding partial modulus, and modular inverse. These plans depend only on d, not on n.
+5. Keep up to 16 segments (16,384 modulus plans) in a per-worker LRU cache. Reuse plans across target integers and compatible jobs, discarding the least-recently-used segments when necessary. Each worker has its own cache; no cross-process sharing is claimed.
 
-Each worker process currently maintains a separate SPF array of type `np.int32`.
+For segments extending beyond 10^12, the implementation instead factors individual moduli on demand with SymPy and caches their CRT plans (up to 16,384). This avoids eagerly factoring 1,024 potentially difficult neighbors at extreme bounds. All segment and CRT arithmetic uses Python integers.
 
-Approximate memory consumption is therefore
+The `--spf-limit` parameter is retained. In segmented mode it sets the maximum prime-sieve index, subject to a hard ceiling of 1,000,000. Its default of 100,000,000 therefore does not allocate the old full SPF array. At that hard ceiling the temporary int32 SPF array is about 4 MB, excluding other temporary arrays, the prime list, cached CRT plans, root caches, and the Python runtime. In normal searches the prime sieve is much smaller and grows only as needed. For example, segments through D=10,000 require primes only through 101 (the last aligned segment ends at 10,240); the implementation may allocate a slightly larger sieve due to geometric growth.
 
-\[
-4(\text{SPF\_LIMIT}+1)\times\text{workers}
-\]
+This optimization does not change candidate enumeration or the mathematical search regions. Both candidate-screening paths, exact verification, and cached prime-power cube roots are retained.
 
-bytes, excluding Python, Numba, SymPy, and other data structures.
+### Default cube-root backend: specialized exact arithmetic
 
-At the default SPF_LIMIT of 100 million, the sieve requires approximately:
+The specialized solver replaces the previous `nthroot_mod()` calls. For a prime power `q = p**e`, it returns all residues in ascending order, matching the previous local-root ordering. This preserves first-solution selection when the factorization order is unchanged.
 
-| Workers | SPF memory |
+- **Units, p = 2 mod 3:** cubing is bijective on the unit group. Compute the unique root by raising `a` to the inverse of 3 modulo Euler's totient `q - q//p`. Cache this modulus-dependent exponent.
+- **Units, p = 1 mod 3:** reject cubic nonresidues using `pow(a, (p-1)//3, p)`. Write `p-1 = 3**s * t` with `gcd(t,3)=1`. Find a cubic nonresidue and raise it to `t` to obtain a generator `g` of the subgroup of order `3**s`. Cache the generator, its cube roots of unity and the inverse of 3 modulo `t`. With `u = 3**(-1) mod t`, the provisional root `r = a**u mod p` has a correction `b = a / r**3` in the 3-primary subgroup. For cubic residues `b = g**j` with `3 | j`. Recover `j` one ternary digit at a time by exponentiation and subgroup cancellation; multiply `r` by `g**(j//3)`. For `s=1` the correction is trivial. Multiply by the three cube roots of unity to get every root modulo `p`. Lift each root to `p**e` using ordinary Hensel lifting, since `3*r**2` is invertible modulo `p`.
+- **Units, p = 3:** modulo 3 there is one root. For `e>=2`, a unit is a cube precisely when it is congruent to 1 or -1 modulo 9. Start with `r=1` or `2`; if `r**3 = a mod 3**k`, adjust `r` by `digit * 3**(k-1)` to satisfy the congruence modulo `3**(k+1)`, where `digit = ((a-r**3)//3**k) mod 3`. The final three roots differ by multiples of `3**(e-1)`.
+- **Singular cases:** for `a=0`, all roots are multiples of `p**ceil(e/3)`. Otherwise, write `a = p**v * unit`. If `v` is not divisible by 3, there are no roots. If `v=3*k`, solve the unit congruence modulo `p**(e-v)`; each unit root yields `p**(2*k)` roots modulo the original modulus by scaling and lifting.
+
+The specialized path uses exact Python integers throughout and requires no factorization of `p-1` beyond stripping powers of 3. It caches up to 32,768 prime subgroup plans and 32,768 inverse exponents per worker, in addition to the existing 100,000-entry root-result cache. These are entry-count limits, not strict byte limits; very large singular root sets may still consume considerable memory. Finding a cubic nonresidue uses deterministic trial of successive integers, with a cached result; pathological search costs are possible.
+
+Use `--cube-roots reference` to select the previous SymPy-based solver independently of the factorization backend. SymPy remains installed for reference comparisons and residual modulus factorization. The specialized solver introduces no new mathematical magnitude limit, no probabilistic rejection, no floating-point arithmetic, and no new checkpoint fields.
+
+### Original backend and memory comparison
+
+Use `--factorization legacy` to select the original factorization algorithm, including the full per-worker SPF array and individual `factorint()` fallback beyond its limit. In legacy mode, `--spf-limit` retains its original meaning and default of 100 million.
+
+| Workers | Legacy SPF arrays alone (default limit) |
 |---:|---:|
 | 1 | 400 MB |
 | 3 | 1.2 GB |
 | 8 | 3.2 GB |
 | 16 | 6.4 GB |
 
-Using a large sieve limit is a temporary optimization. It does not resolve repeated factorization or the cost of modular cube roots.
+These are theoretical decimal-byte estimates for the old int32 arrays, not total process memory. The segmented backend eliminates these large arrays but still uses memory for bounded caches and other data structures.
+
+### Measured performance and limitations
+
+See `BENCHMARKS.md` for both the current cube-root benchmarks and historical segmented-factorization comparisons. On 102,400 pairs per trial, the specialized solver with unchanged segmented factorization achieved median speedups of 2.61x near d=100,000 and 4.41x near d=10,000,000. These are modular-root benchmarks, not whole-search throughput estimates. A separate two-worker expansion to D=100,000 and Z=1,000,000 reduced wall time from 8.392 s to 6.971 s (1.20x); small runs showed little change. Run `python benchmark_cube_roots.py --profile` for the new comparison, `python benchmark_optimization.py --profile` for the historical factorization comparison (both backends use reference roots), and `python -m unittest -v test_cube_roots test_optimization test_advanced test_integration` for regression tests.
+
+The new backend favors repeated processing of the same d values for many target integers. A sparse or single-target search may see less benefit, or incur extra segment preparation overhead. A full production search has not been benchmarked. Factorization and root calculation can still become expensive at large moduli. The ordering of modular roots can differ from the legacy SymPy factorization order beyond the old SPF limit, so a first representation may differ while remaining valid. Minimality certification is not introduced by this change.
 
 ## 8. Multiprocessing architecture
 
@@ -528,7 +552,7 @@ Before upgrading, stop the previous program and back up the result and checkpoin
 
 The migration changes filenames only; CSV columns, JSON keys, checkpoint version 2, and version 1 import semantics remain unchanged. If both old and new names exist for any file, the program stops before renaming any files, rather than overwriting or merging them. Back up and reconcile the conflicting files before continuing. Do not run old and new versions concurrently against the same directory.
 
-The old filenames appear only in the migration code and this compatibility table. All new output files use English names. The search algorithm, command-line options, and numerical defaults are unchanged.
+The old filenames appear only in the migration code and this compatibility table. All new output files use English names. Both optimizations retain the version 2 state schema and all numerical search defaults. No additional checkpoint migration is required, and either backend may be changed between runs, including during an active stage with the original target range.
 
 Checkpoint writes use temporary files, atomic replacement, and retry handling for Windows `PermissionError` exceptions.
 
@@ -552,11 +576,35 @@ Standard execution:
 python main_bs_auto_hybrid.py
 ```
 
-Example with three worker processes and an explicit SPF sieve limit:
+Example with three worker processes using the default segmented backend:
 
 ```bash
-python main_bs_auto_hybrid.py --workers 3 --spf-limit 100000000
+python main_bs_auto_hybrid.py --workers 3
 ```
+
+Run the original factorization backend for comparison (with a smaller per-worker SPF array):
+
+```bash
+python main_bs_auto_hybrid.py --workers 3 --factorization legacy --spf-limit 1000000
+```
+
+Use the previous cube-root solver with the default segmented factorization for a controlled comparison:
+
+```bash
+python main_bs_auto_hybrid.py --cube-roots reference
+```
+
+Both factorization and cube-root backends can be changed independently. To compare the latest search engine with its predecessor, use `--engine previous`. The default optimized engine retains the existing numerical search schedule and checkpoint format. To reproduce the benchmarks and run the complete regression suite:
+
+```bash
+python benchmark_cube_roots.py --profile
+python benchmark_cube_roots.py --start 10000001
+python benchmark_advanced.py --profile
+python benchmark_stage.py
+python -m unittest -v test_cube_roots test_optimization test_advanced test_integration
+```
+
+For controlled comparisons, use separate data directories or copies of the same starting checkpoint. Do not run two processes against the same directory.
 
 Search for one specific integer:
 
@@ -589,6 +637,12 @@ Other available parameters include:
 - `--block`
 - `--checkpoint-blocks`
 - `--directory`
+- `--factorization {segmented,legacy}`
+- `--spf-limit` (backend-dependent meaning, described in section 7)
+- `--cube-roots {specialized,reference}`
+- `--engine {optimized,previous}`
+- `--target-batch` (maximum grouped targets, default 8; optimized engine only)
+- `--stage-policy {fixed,coverage}` (default fixed)
 
 The program can be interrupted with Ctrl+C and resumed later.
 
@@ -819,38 +873,23 @@ Measure separately:
 
 Avoid relying on isolated microbenchmarks when evaluating total application performance.
 
-### Priority 2: Segmented factorization sieve
+### Priority 2: Segmented factorization sieve (implemented)
 
-Replace individual `factorint()` calls beyond SPF_LIMIT with a segmented arithmetic sieve.
+The default backend factors consecutive segments without allocating an array proportional to the maximum D. Residual factorization is retained for cases outside the small-prime sieve. Future work should profile segment sizing, cache sizing and factorization at higher bounds.
 
-The objective is to factor consecutive blocks of d values efficiently without allocating an array proportional to the maximum D.
+### Priority 3: Share calculations between target integers (implemented within each worker)
 
-### Priority 3: Share calculations between target integers
+The new per-worker segment cache already reuses factorization and CRT coefficients across target integers without changing the existing job ordering or checkpoint semantics.
 
-The same value of d is currently processed for many different target integers.
+The optimized engine now groups up to eight targets per task and processes matching rectangles in d-major order. It loads a modulus plan at most once per group and preserves submission-order results and per-number contiguous checkpoint coverage. Sharing immutable plans across workers remains future work.
 
-Factorization and some CRT-related calculations are independent of n and should be reused whenever possible.
+### Priority 4: Optimize modular cube roots and CRT (implemented)
 
-Consider organizing jobs by blocks of d rather than primarily by individual target integers.
+Exact specialized unit and singular prime-power solvers, Hensel lifting, and cached subgroup/exponent plans are now implemented and tested against brute force and the previous reference solver. CRT coefficients are already cached by the segmented backend. Profiling after this change shows that CRT composition and repeated plan lookup now account for a larger share of the modular-root computation. The optimized search engine now delays CRT composition until every local root set is nonempty, avoids the initial singleton CRT product, and compiles large CRT products when their modulus is within a conservative int64 bound. It also consolidates short hybrid progressions into one compiled call per pair. Further replacements must be tested against a trusted reference implementation.
 
-A shared-memory or memory-mapped SPF table could also reduce RAM consumption across workers.
+### Priority 5: Advanced Booker–Sutherland optimizations (partially implemented)
 
-### Priority 4: Optimize modular cube roots and CRT
-
-Reduce reliance on general-purpose SymPy functions.
-
-Implement specialized modular cube-root algorithms for prime powers, including:
-
-- Primes congruent to 2 modulo 3.
-- Primes congruent to 1 modulo 3.
-- The special prime 3.
-- Singular cases where a prime divides n.
-- Hensel lifting.
-- Efficient CRT composition.
-
-Every replacement must be tested against a trusted reference implementation.
-
-### Priority 5: Advanced Booker–Sutherland optimizations
+The optimized engine uses an exact local sieve modulo 27 and a stronger divisibility condition at powers of 3 before CRT. Full cubic-reciprocity sieving and specialized modulus enumeration remain research tasks; this is still the simplified rectangular algorithm.
 
 Investigate the original research algorithm in more detail, including:
 
@@ -864,7 +903,9 @@ Investigate the original research algorithm in more detail, including:
 
 The objective is to move from a simplified modular search toward a research-grade implementation.
 
-### Priority 6: Adaptive search boundaries
+### Priority 6: Adaptive search boundaries (optional coverage policy implemented)
+
+`--stage-policy coverage` reduces Z for future stages while preserving the previous fixed schedule’s reported complete-height bound at the same D and retaining all already-completed bounds. The default is still `fixed`. This policy is coverage-driven, not a measured discovery-rate optimizer; it searches a different rectangle and can delay discoveries beyond the complete-height bound.
 
 Instead of always using the fixed ratio
 
@@ -983,7 +1024,7 @@ When modifying the implementation:
 
 The highest-priority functional improvement is to implement configurable search modes, especially minimal representation search with rigorous mathematical certification.
 
-The highest-priority performance improvement is to profile the current implementation and then reduce repeated factorization and modular cube-root computations.
+Segmented factorization, specialized cube roots, delayed/compiled CRT, local rejection, target batching, compiled short-progression screening and optional coverage-driven stages are implemented. The next performance priority is to profile the actual unresolved targets and production stages, then investigate full Booker–Sutherland cubic-reciprocity sieving, improved modulus enumeration, and cross-worker sharing where warranted.
 
 Ideally, the next major version should combine:
 
@@ -995,7 +1036,55 @@ Ideally, the next major version should combine:
 - Persistent search coverage for solved and unresolved integers.
 - Deduplication of representations.
 - Backward-compatible import of existing results.
-- Efficient shared or segmented factorization.
+- Further improvements to segmented factorization and cross-worker reuse.
 - Detailed performance reporting.
 
 The long-term goal is a mathematically rigorous, scalable computational framework for systematically discovering, cataloging, and studying representations of integers as sums of three cubes.
+
+## 20. Advanced search engine: upgrade, correctness and performance
+
+### Upgrade
+
+Stop the previous process, back up `solutions.csv`, `progress_bs_auto.json` and `unresolved.txt`, and replace the script. Run with the same `--directory` and target range as before. An active stage resumes at exactly its saved bounds and per-number checkpoint markers. The default `--engine optimized --stage-policy fixed` requires no migration, preserves state version 2 and does not restart completed regions. The `previous` engine uses the original specialized-root worker implementation for controlled comparisons and fallback. Both engines use exact Python integer verification before saving any solution.
+
+```bash
+python main_bs_auto_hybrid.py --workers 3
+python main_bs_auto_hybrid.py --workers 3 --engine previous
+python main_bs_auto_hybrid.py --workers 3 --target-batch 4
+```
+
+The effective batch size is limited by the target count and worker count to avoid over-batching a small remaining workload. Tasks group consecutive original jobs, and equal rectangles share a modulus plan. Results are returned in original job order. Checkpoint accounting remains in original blocks, not batches. In-flight incomplete/unreceived blocks may be repeated after interruption; larger batches can modestly increase this uncheckpointed work. The original process pool, spawn semantics, and single-writer architecture are retained.
+
+### Exact congruence rejection
+
+Precompute allowed residues `(n mod 27, d mod 27)` by enumerating x, y and z modulo 27 with `x+y = ±d (mod 27)`. If a pair is absent, it cannot contain a solution. In addition, if 3 divides d, then 3d divides `x^3+y^3` because `x^3+y^3 = s(s^2-3xy)` with `s=x+y=±d`. Consequently `z^3 = n (mod 3d)` is necessary. For the factor `q=3^e` of d, any lift of a residue modulo q has the same cube modulo 3q. Reject roots failing this stronger congruence before CRT. These are exact local obstructions, not heuristic rejection or the full cubic-reciprocity sieve from the original research code.
+
+### Delayed and compiled CRT
+
+Only combine local roots after every factor has a nonempty root set. Start directly from the first local root list and preserve the original ordered Cartesian products. For products with at least 128 entries and d <= 2^31-1, use a compiled int64 CRT kernel; the intermediate multiplication is bounded by d^2 < 2^62. Other cases use Python integers. The optional search-specific filter removes only impossible progressions; the standalone optimized root solver without this filter still returns the complete ordered modular root set.
+
+### Compiled short-progression hybrid screening
+
+For `z=r+kd`, write the exact quotient polynomial as
+
+```
+w(k) = (n-r^3)/d - 3*r^2*k - 3*r*d*k^2 - d^2*k^3.
+```
+
+Evaluate the starting quotient residue using safe modular multiplication and advance it with finite differences in the same Numba call. Screen all roots, signs and requested z intervals for a pair in original order. This removes repeated Python cube-root calculations and most per-progression calls to Numba. No approximate rejection is introduced. Python verifies every surviving candidate using `math.isqrt` and the original exact equation.
+
+The compiled path is used when the hybrid mode is needed, d and |z| are at most 100 million, |n| <= 10^12, the estimated candidate count per root is <= 2,048 and the total estimate is <= 100,000. For d <= 2 million the initial canonical residue cube fits in int64; otherwise Python computes its quotient residue first. Products in the polynomial differences are bounded under these limits. Dense progressions and larger bounds use the previous exact hybrid path; the existing direct int64 search is retained for safe small bounds. These are dispatch thresholds, not mathematical search limits. Large singular root lists can still consume significant memory.
+
+### Optional coverage-driven growth
+
+```bash
+python main_bs_auto_hybrid.py --workers 3 --stage-policy coverage
+```
+
+The coverage policy calculates the usual fixed-growth target first, then reduces its Z when possible while retaining existing completed Z and the configured starting Z (subject to hard limits). It uses the exact coverage bound at N=1 as an upper envelope for all positive targets. It changes only future stages, never an active checkpoint. For example, expanding from D=1,000,000, Z=10,000,000 to D=2,000,000 normally sets Z=20,000,000. Coverage mode can keep Z=10,000,000 while retaining the same reported complete-height bound of 9,694,649 for the default target range. The fixed schedule searches a larger region and can find additional tall representations; no discovery-rate equivalence or measured speedup is asserted. Keep `fixed` if the goal is unrestricted first-solution discovery in the original rectangles.
+
+### Latest performance measurements
+
+See the beginning of `BENCHMARKS.md` for current measurements and reproducible commands. Sampled short-progression workloads near D=1 million ran 3.40–5.00x faster than the preceding specialized-root implementation; the two-worker checkpoint-tail fixture ran 1.45x faster including startup, and its stage time fell from about 4.15 to 2.3 seconds. Dense low-d samples showed a smaller gain (1.20x). The measured workloads use sampled admissible integers, not the user's production unresolved list. A planning estimate of roughly 1.5–3x for mixed long-running workloads is conditional, not a guaranteed result. The actual gain depends on workload mix, worker count, CPU, checkpoint frequency, and the number of unresolved targets. Do not multiply these speedups by historical component-only benchmarks.
+
+All 19 regression tests passed on Linux with spawn, including independent local-sieve, CRT, exact modular screening, large constructed solutions, fallback, batching and checkpoint tests. A real two-stage search yielded 101 exactly verified representations and byte-identical persistent output files across both engines and engine-switch resume. Native Windows execution, live Ctrl+C interruption and a complete production-scale run were not tested. No full Booker–Sutherland reciprocity implementation, GPU acceleration, shared cross-process cache, or automatic empirical discovery-rate optimizer is claimed.
