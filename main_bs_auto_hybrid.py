@@ -1,11 +1,11 @@
 """Automatic search for sums of three cubes.
 Simplified Booker-Sutherland method, CRT, Numba, and multiprocessing.
 Expands rectangles in d and |z| without rechecking completed regions.
-Saves version 2 state in progress_bs_auto.json; imports legacy version 1 state.
+Saves version 2 state in progress_bs_auto.json.
 Arbitrary precision: compiled modular sieve and exact Python integer verification.
 Reports guaranteed coverage and upper bounds on components after each stage.
 Uses cached segmented factorization, specialized cube roots, local congruence
-rejection, batched targets, and compiled short-progression screening by default.
+rejection, batched targets, and compiled short-progression screening.
 """
 import argparse
 import csv
@@ -16,7 +16,8 @@ import os
 import signal
 import time
 from collections import deque
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeout
+from datetime import datetime, timezone
 from functools import lru_cache
 from itertools import islice, groupby
 from pathlib import Path
@@ -24,7 +25,6 @@ from pathlib import Path
 import numpy as np
 from numba import njit
 from sympy import factorint
-from sympy.ntheory.residue_ntheory import nthroot_mod
 
 # ================= CONFIGURATION =================
 N_MIN = 1001
@@ -32,7 +32,6 @@ N_MAX = 10000
 D_MAX = 10000  # initial D
 Z_MAX = 100000  # initial Z
 GROWTH_FACTOR = 2
-SPF_LIMIT = 100_000_000  # legacy SPF limit; prime-sieve ceiling in segmented mode
 SEGMENT_SIZE = 1024
 SEGMENT_CACHE_SIZE = 16
 MAX_PRIME_SIEVE = 1_000_000  # bound temporary and persistent sieve memory
@@ -46,6 +45,7 @@ MAX_SHORT_PROGRESSION = 2048
 COMPILED_Z_LIMIT = 100_000_000
 COMPILED_N_LIMIT = 10**12
 CHECKPOINT_INTERVAL = 20  # completed blocks
+PROGRESS_INTERVAL = 30  # seconds between console updates
 DEFAULT_DIRECTORY = Path(__file__).resolve().parent
 # =================================================
 
@@ -77,21 +77,6 @@ def spf_sieve(limit):
                     if spf[j] == 0:
                         spf[j] = i
     return spf
-
-
-@lru_cache(maxsize=100000)
-def reference_cube_roots(a, p, q):
-    """All r modulo q=p**e satisfying r**3 == a (mod q)."""
-    if q == p and a == 0:
-        return (0,)
-    if a % p != 0 and p % 3 == 2:
-        phi = q - q // p
-        return (pow(a, pow(3, -1, phi), q),)
-    if p % 3 == 1 and a % p != 0:
-        if pow(a, (p-1)//3, p) != 1:
-            return ()
-    # Also handles p=3 and singular roots (p divides a).
-    return tuple(map(int, nthroot_mod(a, 3, q, all_roots=True)))
 
 
 @lru_cache(maxsize=32768)
@@ -195,42 +180,13 @@ def prime_power_cube_roots(a, p, q):
         return ()
     scale = p**(valuation//3)
     roots = unit_cube_roots(unit, p, reduced)
-    # Each unit root gives scale**2 lifts. Loop in ascending order to match
-    # the reference backend and preserve deterministic first-solution search.
+    # Each unit root gives scale**2 lifts. Preserve deterministic root order.
     return tuple(scale*(r+j*reduced) for j in range(scale*scale) for r in roots)
 
 
 @lru_cache(maxsize=8192)
 def factor_large_modulus(d):
     return tuple((int(p), int(e)) for p, e in factorint(d).items())
-
-
-def modular_cube_roots(n, d, spf, root_solver=prime_power_cube_roots):
-    """Cube roots via prime powers and CRT, with no int32 limit on d."""
-    if d < len(spf):
-        remaining = d
-        factors = []
-        while remaining > 1:
-            p = int(spf[remaining])
-            e = 0
-            while remaining % p == 0:
-                remaining //= p
-                e += 1
-            factors.append((p, e))
-    else:
-        factors = factor_large_modulus(d)
-    m = 1
-    roots = [0]
-    for p, e in factors:
-        q = p**e
-        local_roots = root_solver(n % q, p, q)
-        if not local_roots:
-            return []
-        inverse = pow(m, -1, q)
-        roots = [r + m * (((s-r)*inverse) % q)
-                 for r in roots for s in local_roots]
-        m *= q
-    return roots
 
 
 def crt_plan(factors):
@@ -242,18 +198,6 @@ def crt_plan(factors):
         plan.append((p, q, modulus, pow(modulus, -1, q)))
         modulus *= q
     return tuple(plan)
-
-
-def cube_roots_from_plan(n, plan, root_solver=prime_power_cube_roots):
-    """Combine all prime-power roots using a previously computed CRT plan."""
-    roots = [0]
-    for p, q, modulus, inverse in plan:
-        local_roots = root_solver(n % q, p, q)
-        if not local_roots:
-            return []
-        roots = [r + modulus * (((s-r)*inverse) % q)
-                 for r in roots for s in local_roots]
-    return roots
 
 
 @njit(cache=True, nogil=True)
@@ -268,14 +212,14 @@ def compose_crt_int64(roots, local, modulus, inverse, q):
     return result
 
 
-def optimized_roots_from_plan(n, plan, root_solver=prime_power_cube_roots, search_filter=False):
+def optimized_roots_from_plan(n, plan):
     """Reject nonresidues before forming CRT products; preserve root order."""
     if not plan:
         return [0]
     local = []
     for p, q, modulus, inverse in plan:
-        roots = root_solver(n % q, p, q)
-        if search_filter and p == 3:
+        roots = prime_power_cube_roots(n % q, p, q)
+        if p == 3:
             # If 3 divides d, 3d divides x^3+y^3. Cubing any lift
             # of r modulo q gives the same residue modulo 3q.
             # Filter before CRT; the surviving root order is unchanged.
@@ -326,10 +270,8 @@ class SegmentedFactorization:
     All segment arithmetic uses Python integers, including very large d.
     """
 
-    def __init__(self, spf_limit, segment_size=SEGMENT_SIZE,
-                 cache_size=SEGMENT_CACHE_SIZE, root_solver=prime_power_cube_roots):
-        self.root_solver = root_solver
-        self.prime_ceiling = min(spf_limit, MAX_PRIME_SIEVE)
+    def __init__(self, segment_size=SEGMENT_SIZE, cache_size=SEGMENT_CACHE_SIZE):
+        self.prime_ceiling = MAX_PRIME_SIEVE
         self.prime_limit = 1
         self.primes = ()
         self.segment_size = segment_size
@@ -392,9 +334,6 @@ class SegmentedFactorization:
             # difficult neighbors before the requested modulus is searched.
             return self.get_large_plan(d)
         return self.get_segment(start)[offset]
-
-    def roots(self, n, d):
-        return cube_roots_from_plan(n, self.plan(d), self.root_solver)
 
 
 @njit(cache=True, nogil=True)
@@ -653,21 +592,42 @@ def coverage_bounds(D,Z,N):
     return B,Bxy,max(Z,Bxy)
 
 
-def report_coverage(D,Z,N,label):
+def log(event, message):
+    stamp = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
+    print(f'{stamp} [{event}] {message}', flush=True)
+
+
+def duration(seconds):
+    days, seconds = divmod(int(seconds), 86400)
+    hours, seconds = divmod(seconds, 3600)
+    minutes, seconds = divmod(seconds, 60)
+    return (f'{days}d ' if days else '') + f'{hours:02d}:{minutes:02d}:{seconds:02d}'
+
+
+def remaining_stage_work(state, unresolved, D, Z):
+    # Count remaining (target, modulus, strip) slots, not candidate z values.
+    # Solved targets are removed; the count is not a time estimate.
+    total = 0
+    for n in unresolved:
+        r = state['numbers'][str(n)]
+        total += max(0, D-r['a'])
+        if r['z'] < Z:
+            total += max(0, r['d']-r['b'])
+    return total
+
+
+def report_coverage(D, Z, N, label):
     if D < 1 or Z < 0:
-        print(f'[COVERAGE: {label}] No common completed rectangle.',flush=True)
+        log('COVERAGE', f'{label}: No common completed search rectangle yet.')
         return
-    B, Bxy, Btotal = coverage_bounds(D,Z,N)
-    print(f'[COVERAGE: {label}] D={D:,}, Z={Z:,}, |n|<={N:,}',flush=True)
-    print(f'  Complete coverage for existence: max(|x|,|y|,|z|) <= {B:,}',flush=True)
-    print(f'  Upper bound on reconstructed |x|,|y| (d>=1): {Bxy:,}',flush=True)
-    print(f'  Upper bound on any component (d>=1): {Btotal:,}',flush=True)
-    print('  The upper bound does not imply complete coverage up to that value.',flush=True)
+    B, _, Btotal = coverage_bounds(D, Z, N)
+    log('COVERAGE', f'{label}: Completed D={D:,}, Z={Z:,} | '
+        f'Guaranteed complete height: {B:,} | Component upper bound: {Btotal:,} (not complete coverage)')
 
 
 def report_common_coverage(state,unresolved,label):
     if not unresolved:
-        print(f'[COVERAGE: {label}] All admissible integers have representations.',flush=True)
+        log('COVERAGE', f'{label}: All admissible targets have representations.')
         return
     # Previous rectangles are complete. Omit partial strips from the report
     # to avoid overstating coverage; they are still retained in checkpoints.
@@ -708,7 +668,7 @@ def write_atomic(path, text):
             return True
         except PermissionError:
             time.sleep(0.1*(i+1))
-    print(f'WARNING: Windows is locking {path.name}. The previous saved file remains unchanged.')
+    log('WARNING', f'Unable to replace {path.name}; previous saved file retained.')
     return False
 
 
@@ -736,19 +696,11 @@ def z_intervals(zmin, zmax):
     return ((-zmax, -zmin), (zmin, zmax))
 
 
-def init_worker(stop, spf_limit, factorization, cube_roots="specialized", engine="optimized"):
-    global SPF, STOP, FACTORIZATION, ROOT_SOLVER, ENGINE
+def init_worker(stop):
+    global STOP, FACTORIZATION
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     STOP = stop
-    ENGINE = engine
-    ROOT_SOLVER = prime_power_cube_roots if cube_roots == "specialized" else reference_cube_roots
-    if factorization == 'legacy':
-        SPF = spf_sieve(spf_limit)
-        FACTORIZATION = None
-    else:
-        SPF = None
-        FACTORIZATION = SegmentedFactorization(spf_limit, root_solver=ROOT_SOLVER)
-
+    FACTORIZATION = SegmentedFactorization()
 
 
 def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
@@ -757,7 +709,7 @@ def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
         return None
     progression_bound = 2*((zmax-zmin)//d+1)+2
     capacity = len(roots)*progression_bound
-    if (ENGINE == 'optimized' and not use_fast_path and d <= COMPILED_D_LIMIT
+    if (not use_fast_path and d <= COMPILED_D_LIMIT
             and zmax <= COMPILED_Z_LIMIT and abs(n) <= COMPILED_N_LIMIT
             and progression_bound <= MAX_SHORT_PROGRESSION
             and capacity <= CANDIDATE_BATCH_SIZE):
@@ -812,69 +764,12 @@ def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
     return None
 
 
-def previous_worker(job):
-    n, phase, a, b, zmin, zmax = job
-    use_fast_path = is_int64_safe(n, b, zmax)
-    cube_root = floor_cube_root(n) if not use_fast_path else 0
-    for d in range(a, b+1):
-        if STOP.is_set():
-            return job, None, False
-        roots = (modular_cube_roots(n, d, SPF, ROOT_SOLVER) if FACTORIZATION is None
-                 else FACTORIZATION.roots(n, d))
-        if not roots:
-            continue
-        # Usually the entire interval is small; a single compiled pass
-        # eliminates allocations and Numba calls for individual roots.
-        if use_fast_path and len(roots)*(2*((zmax-zmin)//d+1)+2) <= CANDIDATE_BATCH_SIZE:
-            rr = np.asarray(roots,dtype=np.int64)
-            for lo,hi in z_intervals(zmin,zmax):
-                ok,x,y,z = search_d_numba(n,d,lo,hi,rr)
-                if ok:
-                    xyz = tuple(map(int,(x,y,z)))
-                    if sum(t**3 for t in xyz)!=n:
-                        raise ArithmeticError(f'Invalid result: {n}, {xyz}')
-                    return job,xyz,True
-            continue
-        for r in roots:
-            rr = np.array([r], dtype=np.int64) if use_fast_path else None
-            for lo, hi in z_intervals(zmin, zmax):
-                if not use_fast_path:
-                    ok,x,y,z = search_d_hybrid(n,d,lo,hi,r,cube_root,STOP)
-                    if STOP.is_set():
-                        return job,None,False
-                    if ok:
-                        xyz = tuple(map(int,(x,y,z)))
-                        if sum(t**3 for t in xyz)!=n:
-                            raise ArithmeticError(f'Invalid result: {n}, {xyz}')
-                        return job,xyz,True
-                    continue
-                # Split long progressions into batches to respond to Ctrl+C.
-                first = lo + (r-lo) % d
-                for left in range(first, hi+1, d*CANDIDATE_BATCH_SIZE):
-                    if STOP.is_set():
-                        return job, None, False
-                    right = min(hi, left+d*(CANDIDATE_BATCH_SIZE-1))
-                    ok, x, y, z = search_d_numba(n, d, left, right, rr)
-                    if ok:
-                        xyz = tuple(map(int, (x, y, z)))
-                        if sum(t**3 for t in xyz) != n:
-                            raise ArithmeticError(f'Invalid result: {n}, {xyz}')
-                        return job, xyz, True
-    return job, None, True
-
-
-def worker(job):
-    return worker_batch((job,))[0]
-
-
 def worker_batch(jobs):
     """Search matching rectangles d-major, sharing one modulus plan.
 
     Return each original block result in submission order, even if the
     calculations were interleaved. Incomplete blocks never advance coverage.
     """
-    if ENGINE == "previous":
-        return [previous_worker(job) for job in jobs]
     results = []
     for _, group in groupby(jobs, key=lambda j: j[1:]):
         group = list(group)
@@ -890,16 +785,11 @@ def worker_batch(jobs):
                 if STOP.is_set():
                     break
                 n = job[0]
-                if ENGINE == 'optimized' and not local_admissible(n, d):
+                if not local_admissible(n, d):
                     continue
-                if FACTORIZATION is None:
-                    roots = modular_cube_roots(n, d, SPF, ROOT_SOLVER)
-                    if d % 3 == 0:
-                        roots = [r for r in roots if pow(r, 3, 3*d) == n % (3*d)]
-                else:
-                    if plan is None:
-                        plan = FACTORIZATION.plan(d)
-                    roots = optimized_roots_from_plan(n, plan, ROOT_SOLVER, search_filter=True)
+                if plan is None:
+                    plan = FACTORIZATION.plan(d)
+                roots = optimized_roots_from_plan(n, plan)
                 if not roots:
                     continue
                 xyz = search_modulus(n, d, zmin, zmax, roots, fast, cube_root)
@@ -918,17 +808,17 @@ def empty_record():
     return {'d': 0, 'z': -1, 'a': 0, 'b': 0}
 
 
-def load_state(path, old_path, csv_ok):
+def load_state(path, csv_ok):
     state = {'version': 2, 'last': None, 'target': None, 'scope': None, 'numbers': {}}
     if not csv_ok:
-        if path.exists() or old_path.exists():
-            print('No valid CSV: ignoring the previous state.')
+        if path.exists():
+            raise ValueError('Checkpoint exists but solutions.csv is missing or empty. Restore both files before resuming.')
         return state
     if path.exists():
         try:
             state = json.loads(path.read_text(encoding='utf-8'))
             if state['version'] != 2 or not isinstance(state['numbers'], dict):
-                raise ValueError('Unknown format')
+                raise ValueError('Only version 2 checkpoints are supported')
             for k in ('last', 'target'):
                 t = state[k]
                 if t is not None and (len(t) != 2 or not all(type(v) is int for v in t) or t[0]<1 or t[1]<0):
@@ -947,20 +837,6 @@ def load_state(path, old_path, csv_ok):
             return state
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
             raise ValueError(f'Cannot read {path}. Keep a backup; delete the file only if you intend to repeat the computations.') from e
-    if old_path.exists():
-        try:
-            old = json.loads(old_path.read_text(encoding='utf-8'))
-            if old['version'] != 1 or type(old['zmax']) is not int or old['zmax']<0:
-                raise ValueError('Unknown format')
-            z = old['zmax']
-            for n,d in old['done'].items():
-                if int(n)<1 or type(d) is not int or d<0:
-                    raise ValueError('Invalid record')
-                if d:
-                    state['numbers'][str(int(n))] = {'d':d, 'z':z, 'a':d, 'b':0}
-            print(f'Imported legacy state for {len(state["numbers"])} integers (Z={z:,}).')
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
-            raise ValueError(f'Cannot import {old_path}.') from e
     return state
 
 
@@ -1017,35 +893,12 @@ def jobs_for_stage(state, unresolved, D, Z, block):
                     yield n,phase,lo,hi,zmin,zmax
 
 
-def migrate_legacy_filenames(folder):
-    """Rename files from earlier releases without overwriting existing files."""
-    # The original filenames are retained only as compatibility aliases.
-    legacy_names = (
-        ('rozwiazania.csv', 'solutions.csv'),
-        ('postep_bs_auto.json', 'progress_bs_auto.json'),
-        ('postep_bs.json', 'progress_bs.json'),
-        ('nierozwiazane.txt', 'unresolved.txt'),
-    )
-    renames = [(folder / old, folder / new) for old, new in legacy_names
-               if (folder / old).exists()]
-    # Check every destination before renaming anything.
-    for old_path, new_path in renames:
-        if new_path.exists():
-            raise FileExistsError(
-                f'Both {old_path.name} and {new_path.name} exist. '
-                'Back up and reconcile these files before running the search.'
-            )
-    for old_path, new_path in renames:
-        old_path.rename(new_path)
-        print(f'Migrated {old_path.name} -> {new_path.name}', flush=True)
-
-
 def main(args):
     if args.z_growth is None:
         args.z_growth = args.growth
     if not (1<=args.n_min<=args.n_max and args.d_max>=1 and args.z_max>=0
             and args.growth>=1 and args.z_growth>=1 and args.workers>=1 and args.block>=1
-            and 1<=args.spf_limit<=2**31-1 and args.checkpoint_blocks>=1 and args.target_batch>=1
+            and args.checkpoint_blocks>=1 and args.target_batch>=1
             and (args.stages is None or args.stages>=1)
             and (args.d_limit is None or args.d_limit>=1)
             and (args.z_limit is None or args.z_limit>=0)):
@@ -1053,13 +906,11 @@ def main(args):
     workers = min(args.workers,61) if os.name=='nt' else args.workers
     folder = args.directory.resolve()
     folder.mkdir(parents=True,exist_ok=True)
-    migrate_legacy_filenames(folder)
     csv_path = folder/'solutions.csv'
     state_path = folder/'progress_bs_auto.json'
-    old_path = folder/'progress_bs.json'
     missing_path = folder/'unresolved.txt'
     solutions,csv_ok = load_csv(csv_path)
-    state = load_state(state_path, old_path, csv_ok)
+    state = load_state(state_path, csv_ok)
     targets = {n for n in range(args.n_min,args.n_max+1) if n%9 not in (4,5)}
     unresolved = targets-solutions.keys()
     # Solved integers no longer require search state.
@@ -1073,15 +924,21 @@ def main(args):
     start = time.perf_counter()
     stages = 0
     blocks = 0
-    print(f'Range n={args.n_min}..{args.n_max}; workers={workers}; known={len(targets)-len(unresolved)}/{len(targets)}',flush=True)
-    if args.factorization == 'segmented':
-        print(f'Factorization: segmented, {SEGMENT_SIZE:,} moduli per segment, '
-              f'{SEGMENT_CACHE_SIZE} cached segments per worker, '
-              f'prime sieve ceiling={min(args.spf_limit, MAX_PRIME_SIEVE):,}', flush=True)
-    else:
-        print(f'Factorization: legacy, SPF limit={args.spf_limit:,} per worker', flush=True)
-    print(f"Cube roots: {args.cube_roots}; engine: {args.engine}; target batch: {args.target_batch}; stage policy: {args.stage_policy}", flush=True)
-    report_common_coverage(state,unresolved,"START / COMPLETED")
+    excluded = args.n_max - args.n_min + 1 - len(targets)
+    log('START', 'Sums of three cubes')
+    log('CONFIG', f'Targets: {args.n_min:,} to {args.n_max:,} | '
+        f'Admissible: {len(targets):,} | Excluded (mod 9): {excluded:,}')
+    log('CONFIG', f'Workers: {workers} | Expansion: {args.stage_policy} | '
+        f'Growth D/Z: {args.growth}x/{args.z_growth}x | Data: {folder}')
+    if state['last'] is not None:
+        log('RESUME', f'Last completed stage: D={state["last"][0]:,}, Z={state["last"][1]:,}')
+    def totals():
+        solved = len(targets) - len(unresolved)
+        percent = 100 * solved / len(targets) if targets else 100
+        return (f'Solved: {solved:,}/{len(targets):,} ({percent:.2f}%) | '
+                f'Unresolved: {len(unresolved):,} | Found this run: {new_solutions:,}')
+    log('STATUS', totals())
+    report_common_coverage(state, unresolved, 'START')
     if csv_ok:
         with csv_path.open('rb') as r:
             r.seek(-1,os.SEEK_END)
@@ -1112,24 +969,36 @@ def main(args):
             unresolved.remove(n)
             state['numbers'].pop(str(n),None)
             new_solutions+=1
-            print(f'[NEW SOLUTION] {n} = ({xyz[0]})^3 + ({xyz[1]})^3 + ({xyz[2]})^3',flush=True)
+            log('SOLUTION', f'{n} = ({xyz[0]})^3 + ({xyz[1]})^3 + ({xyz[2]})^3 | '
+                f'Height: {max(map(abs, xyz)):,} | {totals()}')
 
         def checkpoint():
             # Persist the CSV before the state so a crash cannot skip a result.
             f.flush()
             os.fsync(f.fileno())
-            ok=write_atomic(state_path,json.dumps(state,separators=(',',':')))
-            write_atomic(missing_path,''.join(f'{n}\n' for n in sorted(unresolved)))
-            return ok
+            if not write_atomic(state_path,json.dumps(state,separators=(',',':'))):
+                raise OSError(f'Unable to save checkpoint: {state_path}')
+            if not write_atomic(missing_path,''.join(f'{n}\n' for n in sorted(unresolved))):
+                raise OSError(f'Unable to save unresolved list: {missing_path}')
 
+        def progress(D, Z, stage_start, message='Searching'):
+            remaining = remaining_stage_work(state, unresolved, D, Z)
+            log('PROGRESS', f'{message} | D={D:,}, Z={Z:,} | {totals()} | '
+                f'Stage pairs remaining: {remaining:,} | '
+                f'Stage elapsed: {duration(time.perf_counter()-stage_start)} | '
+                f'Run elapsed: {duration(time.perf_counter()-start)}')
+
+        reason = 'All admissible targets solved' if not unresolved else 'Stage limit reached'
         try:
             while unresolved and (args.stages is None or stages<args.stages):
+                resuming = state['target'] is not None
                 if state['target'] is None:
                     target=choose_target(state,args)
                     # Stop if the limit has been reached and all current integers have been searched.
                     if all(state['numbers'][str(n)]['d']>=target[0] and
                            state['numbers'][str(n)]['z']>=target[1] for n in unresolved):
-                        print('Configured bounds reached.',flush=True)
+                        reason = 'Configured search bounds reached'
+                        log('STOP', reason)
                         break
                     state['scope']=[args.n_min,args.n_max]
                     state['target']=target
@@ -1138,41 +1007,56 @@ def main(args):
                 # Resuming the previous stage takes precedence over new limits.
                 if ((args.d_limit is not None and D>args.d_limit) or
                     (args.z_limit is not None and Z>args.z_limit)):
-                    print('The saved active stage exceeds the new limit. Increase the limit to complete it.',flush=True)
+                    reason = 'Saved active stage exceeds configured limits'
+                    log('STOP', reason + '. Increase the limits to resume.')
                     break
                 stage_start=time.perf_counter()
-                stage_new=new_solutions
-                stage_blocks=0
-                print(f'\n[STAGE {stages+1}] D={D:,}, Z={Z:,}, Z/D~{Z//D:,}, unresolved={len(unresolved):,}',flush=True)
-                print('int64/Numba mode' if is_int64_safe(args.n_max,D,Z) else 'Large bounds: Numba modular sieve + exact Python integer verification',flush=True)
+                action = 'Resuming' if resuming else 'Starting'
+                log('STAGE', f'{action} search: D={D:,}, Z={Z:,} | {totals()}')
+                arithmetic = ('compiled int64' if is_int64_safe(args.n_max, D, Z)
+                              else 'compiled modular screening + exact integers as needed')
+                log('STAGE', f'Arithmetic: {arithmetic}')
+                progress(D, Z, stage_start, 'Stage ready')
                 for n in sorted(unresolved):
                     z=exact_cube_root(n,Z)
                     if z is not None:
                         add_solution(n,(0,0,z))
                 it=iter(jobs_for_stage(state,unresolved,D,Z,args.block))
-                batch_size = min(args.target_batch, max(1, (len(unresolved)+workers-1)//workers)) if args.engine == "optimized" else 1
+                batch_size = min(args.target_batch, max(1, (len(unresolved)+workers-1)//workers))
                 def next_batch():
                     return tuple(islice(it, batch_size))
                 first=next_batch()
                 if first:
                     if pool is None:
+                        log('WORKERS', 'Preparing Numba kernels and starting worker processes (first launch may take longer).')
                         spf_sieve(2)
                         search_d_numba(1,1,-1,1,np.array([0],dtype=np.int64))
                         large_integer_sieve(0,0,0,0,0,0,1,1)
-                        if args.engine == "optimized":
-                            compiled_hybrid_candidates(1,1,0,1,np.array([0],dtype=np.int64),1,4,EMPTY_INT64)
-                            compose_crt_int64(np.array([0],dtype=np.int64),np.array([0],dtype=np.int64),1,1,2)
+                        compiled_hybrid_candidates(1,1,0,1,np.array([0],dtype=np.int64),1,4,EMPTY_INT64)
+                        compose_crt_int64(np.array([0],dtype=np.int64),np.array([0],dtype=np.int64),1,1,2)
                         pool=ProcessPoolExecutor(max_workers=workers,mp_context=ctx,
-                                                 initializer=init_worker,initargs=(stop,args.spf_limit,args.factorization,args.cube_roots,args.engine))
+                                                 initializer=init_worker,initargs=(stop,))
                     pending.append(pool.submit(worker_batch,first))
                     for _ in range(2*workers-1):
                         batch=next_batch()
                         if not batch: break
                         pending.append(pool.submit(worker_batch,batch))
                     last_save=time.monotonic()
+                    last_report=last_save
                     while pending:
                         # Submission-order results ensure contiguous checkpoints for each strip.
-                        results=pending[0].result()
+                        try:
+                            results=pending[0].result(timeout=PROGRESS_INTERVAL)
+                        except FutureTimeout:
+                            if pending[0].done():
+                                results = pending[0].result()
+                            else:
+                                if time.monotonic()-last_save >= 10:
+                                    checkpoint()
+                                    last_save=time.monotonic()
+                                progress(D, Z, stage_start, 'Waiting for next ordered block')
+                                last_report=time.monotonic()
+                                continue
                         pending.popleft()
                         for job,xyz,complete in results:
                             n,phase,a,b,_,_=job
@@ -1187,11 +1071,12 @@ def main(args):
                                         raise RuntimeError(f'Checkpoint gap: n={n}, region={phase}, d={a}')
                                     r[phase]=b
                             blocks+=1
-                            stage_blocks+=1
                             if blocks%args.checkpoint_blocks==0 or time.monotonic()-last_save>=10:
                                 checkpoint()
                                 last_save=time.monotonic()
-                                print(f'[PROGRESS] blocks={stage_blocks:,}, new={new_solutions-stage_new:,}, unresolved={len(unresolved):,}, stage time={time.perf_counter()-stage_start:.1f}s',flush=True)
+                        if time.monotonic()-last_report >= PROGRESS_INTERVAL:
+                            progress(D, Z, stage_start)
+                            last_report=time.monotonic()
                         batch=next_batch()
                         if batch:
                             pending.append(pool.submit(worker_batch,batch))
@@ -1214,10 +1099,11 @@ def main(args):
                 stages+=1
                 checkpoint()
                 sec=time.perf_counter()-stage_start
-                print(f'[COMPLETED] D={D:,}, Z={Z:,}; new={new_solutions-stage_new:,}; time={sec:.1f}s',flush=True)
+                log('COMPLETED', f'D={D:,}, Z={Z:,} | {totals()} | Stage elapsed: {duration(sec)} | Run elapsed: {duration(time.perf_counter()-start)}')
                 report_common_coverage(state,unresolved,'COMPLETED STAGE')
         except KeyboardInterrupt:
-            print('\nCtrl+C: saving completed blocks. Incomplete or unreceived blocks will be repeated.',flush=True)
+            reason = 'Interrupted by user'
+            log('STOP', 'Ctrl+C received. Saving completed blocks; uncommitted work may be repeated.')
         finally:
             stop.set()
             for fut in pending:
@@ -1227,10 +1113,12 @@ def main(args):
             finally:
                 if pool is not None:
                     pool.shutdown(wait=True,cancel_futures=True)
-    print(f'\nSolved: {len(targets)-len(unresolved)}/{len(targets)}; new: {new_solutions}; unresolved: {len(unresolved)}')
-    print(f'Stages completed in this run: {stages}; time: {time.perf_counter()-start:.1f}s')
-    report_common_coverage(state,unresolved,'SUMMARY')
-    print(f'Solutions: {csv_path}\nState: {state_path}')
+    if not unresolved:
+        reason = 'All admissible targets solved'
+    log('FINISH', f'{reason} | {totals()}')
+    log('FINISH', f'Stages completed this run: {stages:,} | Run elapsed: {duration(time.perf_counter()-start)}')
+    report_common_coverage(state, unresolved, 'FINAL')
+    log('FILES', f'Solutions: {csv_path} | Checkpoint: {state_path} | Unresolved: {missing_path}')
 
 
 def cli():
@@ -1246,19 +1134,10 @@ def cli():
     p.add_argument('--z-limit',type=int,default=None,help='Hard limit on Z')
     p.add_argument('--workers',type=int,default=DEFAULT_WORKERS)
     p.add_argument('--block',type=int,default=D_BLOCK_SIZE)
-    p.add_argument('--factorization', choices=('segmented', 'legacy'), default='segmented',
-                   help='Cached segmented factorization (default) or original SPF backend')
-    p.add_argument('--cube-roots', choices=('specialized', 'reference'), default='specialized',
-                   help='Exact specialized cube roots (default) or previous SymPy-based solver')
-    p.add_argument('--engine', choices=('optimized','previous'), default='optimized',
-                   help='Batched search and compiled hybrid screening, or previous single-target algorithms')
     p.add_argument('--target-batch', type=int, default=TARGET_BATCH_SIZE,
                    help='Maximum targets grouped per task (default: 8)')
     p.add_argument('--stage-policy', choices=('fixed','coverage'), default='fixed',
                    help='Fixed growth (default), or reduce Z while retaining the complete-height guarantee')
-    p.add_argument('--spf-limit',type=int,default=SPF_LIMIT,
-                   help='Legacy SPF size; in segmented mode, caps the small prime sieve '
-                        'at min(this value, 1000000), with exact residual factorization')
     p.add_argument('--checkpoint-blocks',type=int,default=CHECKPOINT_INTERVAL)
     p.add_argument('--directory',type=Path,default=DEFAULT_DIRECTORY)
     main(p.parse_args())
