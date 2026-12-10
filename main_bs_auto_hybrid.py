@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 from numba import njit
 from sympy import factorint
+from reciprocity import admissible, cube_free_part, prime_data, three_mask
 
 # ================= CONFIGURATION =================
 N_MIN = 1001
@@ -39,10 +40,10 @@ CANDIDATE_BATCH_SIZE = 100_000
 DEFAULT_WORKERS = min(16, max(1, (os.cpu_count() or 2) - 1))
 D_BLOCK_SIZE = 250
 TARGET_BATCH_SIZE = 8
-COMPILED_D_LIMIT = 100_000_000
+COMPILED_D_LIMIT = 10**15
 DIRECT_CUBE_LIMIT = 2_000_000
 MAX_SHORT_PROGRESSION = 2048
-COMPILED_Z_LIMIT = 100_000_000
+COMPILED_Z_LIMIT = 10**15
 COMPILED_N_LIMIT = 10**12
 CHECKPOINT_INTERVAL = 20  # completed blocks
 PROGRESS_INTERVAL = 30  # seconds between console updates
@@ -417,15 +418,16 @@ def floor_cube_root(n):
     return lo
 
 
-def sieve_parameters(n, d, z0):
+def sieve_parameters(n, d, z0, stride=1):
     # Use Python integers once per batch; do not pass large z or d to Numba.
     w, rem = divmod(n-z0**3, d)
     if rem:
         raise ArithmeticError('Invalid residue class')
     # Finite differences of the polynomial w(k)=(n-(z0+k*d)**3)/d.
     zr, dr = z0 % L, d % L
-    return (w % L, (-3*zr*zr-3*zr*dr-dr*dr) % L,
-            (-6*zr*dr-6*dr*dr) % L, (-6*dr*dr) % L,
+    h2, h3 = stride*stride, stride**3
+    return (w % L, (-3*zr*zr*stride-3*zr*dr*h2-dr*dr*h3) % L,
+            (-6*zr*dr*h2-6*dr*dr*h3) % L, (-6*dr*dr*h3) % L,
             (dr*dr) % L, d % 2)
 
 
@@ -449,43 +451,61 @@ def search_d_hybrid(n, d, zlo, zhi, r, cube_root, stop=None):
         if lo > hi:
             continue
         first = lo + (r-lo) % d
-        for z0 in range(first, hi+1, d*CANDIDATE_BATCH_SIZE):
-            if stop is not None and stop.is_set():
-                return False,0,0,0
-            count = min(CANDIDATE_BATCH_SIZE, (hi-z0)//d+1)
-            if count <= 0:
-                continue
-            hits = large_integer_sieve(*sieve_parameters(n,d,z0),sign,count)
-            for k in hits:
-                z = z0+int(k)*d
-                s3 = n-z**3
-                if not s3:
+        # When applicable, split the progression into admissible classes
+        # modulo 81.  d is coprime to 3, so these classes are disjoint.
+        # For short fallback intervals the original stride avoids extra setup.
+        stride = 1
+        starts = (first,)
+        if d%3 and prime_data(n) is not None and (hi-first)//d >= 81:
+            stride = 81
+            row = three_mask(n)[d%81]
+            starts = tuple(first+j*d for j in range(81)
+                           if row[(first+j*d)%81])
+        step = d*stride
+        for start in starts:
+            for z0 in range(start, hi+1, step*CANDIDATE_BATCH_SIZE):
+                if stop is not None and stop.is_set():
+                    return False,0,0,0
+                count = min(CANDIDATE_BATCH_SIZE, (hi-z0)//step+1)
+                if count <= 0:
                     continue
-                v = 4*(abs(s3)//d)-d*d
-                if v < 0 or v % 3:
-                    continue
-                q = v//3
-                t = math.isqrt(q)
-                s = d if s3 > 0 else -d
-                if t*t == q and (s+t) % 2 == 0:
-                    return True,(s+t)//2,(s-t)//2,z
+                hits = large_integer_sieve(*sieve_parameters(n,d,z0,stride),sign,count)
+                for k in hits:
+                    z = z0+int(k)*step
+                    if not admissible(n, d, z):
+                        continue
+                    xyz = verify_candidate(n,d,z)
+                    if xyz is not None:
+                        return True,*xyz
     return False,0,0,0
 
 
 @njit(cache=True, nogil=True, inline='always')
 def mul_residue_by_k(a, k):
-    """a in [0,L), |k| <= 100000001. Split k to avoid int64 overflow."""
+    """Exact modular product, including negative k; no signed overflow.
+
+    L < 2**41, and base 1024 keeps every Horner intermediate below 2**52.
+    The common small-product path avoids the loop.
+    """
     if -4_000_000 <= k <= 4_000_000:
         return (a*k) % L
-    # Base 1024: both products are < L*100000, far below int64 max.
-    return (((a*(k//1024)) % L)*1024 + a*(k % 1024)) % L
+    b = k % L
+    if a == 0 or b == 0:
+        return 0
+    if b <= 9223372036854775807 // a:
+        return (a*b) % L
+    # Decompose the reduced multiplier into base-1024 digits, high to low.
+    result = 0
+    for shift in range(40, -1, -10):
+        result = (result*1024 + a*((b >> shift) & 1023)) % L
+    return result
 
 
 @njit(cache=True, nogil=True)
-def compiled_hybrid_candidates(n, d, zmin, zmax, roots, cube_root, capacity, initial_w):
+def compiled_hybrid_candidates(n, d, zmin, zmax, roots, cube_root, capacity, initial_w, mask):
     """Screen short progressions in one call per (n,d), in original order.
 
-    Preconditions: 1 <= d <= 1e8, |n| <= 1e12, 0 <= zmin <= zmax <= 1e8,
+    Preconditions: 1 <= d <= 1e15, |n| <= 1e12, 0 <= zmin <= zmax <= 1e15,
     canonical cube roots, and capacity >= candidate count. For d > 2e6,
     initial_w contains exact Python-computed quotient residues. All later
     cubes are evaluated through residues of
@@ -493,14 +513,17 @@ def compiled_hybrid_candidates(n, d, zmin, zmax, roots, cube_root, capacity, ini
     """
     hits = np.empty(capacity, dtype=np.int64)
     used = 0
-    d2 = d*d
+    dr = d % L
+    d2 = mul_residue_by_k(dr, dr)
     delta3 = (-6*d2) % L
     parity = d % 2
+    mask_row = mask[d % 81]
     for i in range(len(roots)):
         r = roots[i]
         w0 = ((n-r*r*r)//d) % L if d <= DIRECT_CUBE_LIMIT else initial_w[i]
-        c1 = (-3*r*r) % L
-        c2 = (-3*r*d) % L
+        rr = r % L
+        c1 = (-3*mul_residue_by_k(rr, rr)) % L
+        c2 = (-3*mul_residue_by_k(rr, dr)) % L
         c3 = (-d2) % L
         for interval in range(1 if zmin == 0 else 2):
             lo = -zmax if interval == 0 else zmin
@@ -510,12 +533,14 @@ def compiled_hybrid_candidates(n, d, zmin, zmax, roots, cube_root, capacity, ini
                 continue
             k = (z-r)//d
             w = (mul_residue_by_k((mul_residue_by_k((mul_residue_by_k(c3,k)+c2) % L,k)+c1) % L,k)+w0) % L
-            delta1 = (-3*z*z-3*z*d-d2) % L
-            delta2 = (-6*z*d-6*d2) % L
+            zr = z % L
+            zd = mul_residue_by_k(zr, dr)
+            delta1 = (-3*mul_residue_by_k(zr, zr)-3*zd-d2) % L
+            delta2 = (-6*zd-6*d2) % L
             while z <= hi:
                 sign = 1 if z <= cube_root else -1
                 v = (4*sign*w-d2) % L
-                if v % 3 == 0:
+                if v % 3 == 0 and mask_row[z % 81]:
                     q = v//3
                     if (q % 4 == parity and QR64[q % 64] and QR63[q % 63]
                             and QR65[q % 65] and QR11[q % 11] and QR17[q % 17]
@@ -656,6 +681,25 @@ def load_csv(path):
     return solutions, True
 
 
+def scaled_from_known(n, known):
+    """Use any known divisor base m with n=g**3*m, preferring low height."""
+    max_g, _ = cube_free_part(n)
+    best = None
+    for g in range(2,max_g+1):
+        if max_g%g:
+            continue
+        m = n//g**3
+        if m not in known:
+            continue
+        xyz = tuple(g*t for t in known[m])
+        if sum(t**3 for t in xyz) != n:
+            raise ArithmeticError(f'Invalid scaled representation: {n}')
+        key = (max(map(abs,xyz)),g,xyz)
+        if best is None or key < best[0]:
+            best = (key,m,g,xyz)
+    return None if best is None else best[1:]
+
+
 def write_atomic(path, text):
     tmp = path.with_suffix(path.suffix + '.tmp')
     for i in range(10):
@@ -717,8 +761,10 @@ def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
                      np.asarray([((n-r**3)//d) % L for r in roots], dtype=np.int64))
         hits = compiled_hybrid_candidates(n, d, zmin, zmax,
                                            np.asarray(roots, dtype=np.int64),
-                                           cube_root, capacity, initial_w)
+                                           cube_root, capacity, initial_w, three_mask(n))
         for z in hits:
+            if not admissible(n, d, int(z)):
+                continue
             xyz = verify_candidate(n, d, int(z))
             if xyz is not None:
                 return xyz
@@ -912,6 +958,12 @@ def main(args):
     solutions,csv_ok = load_csv(csv_path)
     state = load_state(state_path, csv_ok)
     targets = {n for n in range(args.n_min,args.n_max+1) if n%9 not in (4,5)}
+    seed_solutions = {}
+    for path in args.known_solutions:
+        seeds, ok = load_csv(path)
+        if not ok:
+            raise ValueError(f'No verified seed CSV data: {path}')
+        seed_solutions.update(seeds)
     unresolved = targets-solutions.keys()
     # Solved integers no longer require search state.
     if state['target'] is not None and state.get('scope') != [args.n_min,args.n_max]:
@@ -957,7 +1009,7 @@ def main(args):
             f.write('\n')
         f.flush()
 
-        def add_solution(n,xyz):
+        def add_solution(n,xyz,origin="search",propagate=True):
             nonlocal new_solutions
             if n not in unresolved:
                 return
@@ -969,8 +1021,18 @@ def main(args):
             unresolved.remove(n)
             state['numbers'].pop(str(n),None)
             new_solutions+=1
-            log('SOLUTION', f'{n} = ({xyz[0]})^3 + ({xyz[1]})^3 + ({xyz[2]})^3 | '
+            log('SOLUTION', f'[{origin}] {n} = ({xyz[0]})^3 + ({xyz[1]})^3 + ({xyz[2]})^3 | '
                 f'Height: {max(map(abs, xyz)):,} | {totals()}')
+            if propagate:
+                scale_from(n,xyz)
+
+        def scale_from(m,xyz):
+            if m <= 0 or m > args.n_max:
+                return
+            for g in range(2,floor_cube_root(args.n_max//m)+1):
+                n = g**3*m
+                if n in unresolved:
+                    add_solution(n,tuple(g*t for t in xyz),f'scaled from {m}, g={g}',False)
 
         def checkpoint():
             # Persist the CSV before the state so a crash cannot skip a result.
@@ -990,6 +1052,21 @@ def main(args):
 
         reason = 'All admissible targets solved' if not unresolved else 'Stage limit reached'
         try:
+            # Imported seed triples are verified before any search state is modified.
+            # Existing records take precedence; preserve original discoveries.
+            for m, xyz in sorted(seed_solutions.items()):
+                if m in unresolved:
+                    add_solution(m,xyz,'imported',False)
+            sources = {**seed_solutions, **solutions}
+            # Trivial reduced bases 1 and 2, and all known cube-free divisors.
+            sources.setdefault(1,(0,0,1))
+            sources.setdefault(2,(0,1,1))
+            for n in sorted(unresolved):
+                found = scaled_from_known(n,sources)
+                if found is not None:
+                    m,g,xyz = found
+                    add_solution(n,xyz,f'scaled from {m}, g={g}',False)
+            checkpoint()
             while unresolved and (args.stages is None or stages<args.stages):
                 resuming = state['target'] is not None
                 if state['target'] is None:
@@ -1032,7 +1109,7 @@ def main(args):
                         spf_sieve(2)
                         search_d_numba(1,1,-1,1,np.array([0],dtype=np.int64))
                         large_integer_sieve(0,0,0,0,0,0,1,1)
-                        compiled_hybrid_candidates(1,1,0,1,np.array([0],dtype=np.int64),1,4,EMPTY_INT64)
+                        compiled_hybrid_candidates(1,1,0,1,np.array([0],dtype=np.int64),1,4,EMPTY_INT64,three_mask(1))
                         compose_crt_int64(np.array([0],dtype=np.int64),np.array([0],dtype=np.int64),1,1,2)
                         pool=ProcessPoolExecutor(max_workers=workers,mp_context=ctx,
                                                  initializer=init_worker,initargs=(stop,))
@@ -1140,6 +1217,8 @@ def cli():
                    help='Fixed growth (default), or reduce Z while retaining the complete-height guarantee')
     p.add_argument('--checkpoint-blocks',type=int,default=CHECKPOINT_INTERVAL)
     p.add_argument('--directory',type=Path,default=DEFAULT_DIRECTORY)
+    p.add_argument('--known-solutions',type=Path,action='append',default=[],
+                   help='Verified seed CSV (n,x,y,z); repeatable, optional')
     main(p.parse_args())
 
 

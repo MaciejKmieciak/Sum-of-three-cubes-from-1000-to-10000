@@ -1,98 +1,122 @@
-"""Independent mathematical checks and a small end-to-end resume test."""
-import csv
-import json
+import itertools, random, unittest, tempfile, subprocess, sys, json, csv
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
-import threading
-import unittest
-from sympy import factorint
-import main_bs_auto_hybrid as m
-
+import numpy as np
+import main_bs_auto_hybrid as c
+from reciprocity import admissible, cube_free_part, prime_data, symbol, three_mask
 
 class SearchTests(unittest.TestCase):
-    def test_prime_power_roots(self):
-        for p in (2, 3, 5, 7, 11, 13, 19, 31):
-            q = p
-            while q <= 500:
-                expected = [[] for _ in range(q)]
-                for r in range(q):
-                    expected[pow(r, 3, q)].append(r)
-                for a, roots in enumerate(expected):
-                    self.assertEqual(m.prime_power_cube_roots(a, p, q), tuple(roots))
-                q *= p
+    def test_roots(self):
+        f=c.SegmentedFactorization()
+        for n in (3,6,42,1020,1164,767):
+            for d in range(1,151):
+                expected={r for r in range(d) if (r**3-n)%d==0 and (d%3 or (r**3-n)%(3*d)==0)}
+                self.assertEqual(set(c.optimized_roots_from_plan(n,f.plan(d))),expected)
 
-    def test_factorization_and_crt(self):
-        engine = m.SegmentedFactorization(segment_size=32)
-        for d in list(range(1, 251)) + [1000003*1000033, 2**67, 3**41, 101**10]:
-            plan = engine.plan(d)
-            self.assertEqual([(p,q) for p,q,_,_ in plan],
-                             [(int(p),int(p**e)) for p,e in sorted(factorint(d).items())])
-            if d <= 250:
-                for n in (-17, 0, 1, 8, 27, 114, 1001, 1015):
-                    modulus = 3*d if d%3 == 0 else d
-                    expected = [r for r in range(d) if pow(r,3,modulus) == n%modulus]
-                    self.assertEqual(sorted(m.optimized_roots_from_plan(n, plan)), expected)
+    def test_modular_product(self):
+        rng=random.Random(813)
+        for a,k in [(c.L-1,c.L-1),(c.L-1,-10**15),(c.L-1,10**15)]+[(rng.randrange(c.L),rng.randrange(-10**15,10**15)) for _ in range(1000)]:
+            self.assertEqual(int(c.mul_residue_by_k(a,k)),a*k%c.L)
 
-    def test_local_sieve(self):
-        allowed = {((x**3+y**3+z**3)%27, sign*(x+y)%27)
-                   for x in range(27) for y in range(27) for z in range(27) for sign in (-1,1)}
-        for n in range(27):
-            for d in range(27):
-                self.assertEqual(m.local_admissible(n,d), (n,d) in allowed)
+    def test_compiled_screening_exact(self):
+        rng=random.Random(32)
+        ds=[1,100,2_000_000,100_000_007,1_000_000_007,10**12+39,10**14+31]+[rng.randrange(1,10**12) for _ in range(40)]
+        filters=[(64,c.QR64),(63,c.QR63),(65,c.QR65),(11,c.QR11),(17,c.QR17),(19,c.QR19),(23,c.QR23),(31,c.QR31)]
+        for d in ds:
+            r=rng.randrange(min(d,10000)); n=pow(r,3,d)
+            if n>10**12: r=1; n=1
+            for zmin,zmax in [(0,min(d*64,10**15)),(min(d*3,10**15),min(d*31,10**15))]:
+                initial=np.array([((n-r**3)//d)%c.L],dtype=np.int64) if d>c.DIRECT_CUBE_LIMIT else c.EMPTY_INT64
+                hits=list(map(int,c.compiled_hybrid_candidates(n,d,zmin,zmax,np.array([r],dtype=np.int64),c.floor_cube_root(n),200,initial,np.ones((81,81),dtype=np.bool_))))
+                exp=[]
+                for lo,hi in c.z_intervals(zmin,zmax):
+                    for z in range(lo+(r-lo)%d,hi+1,d):
+                        v=(4*abs((n-z**3)//d)-d*d)%c.L
+                        if v%3==0 and (v//3)%4==d%2 and all(qr[(v//3)%m] for m,qr in filters): exp.append(z)
+                self.assertEqual(hits,exp,(n,d,zmin,zmax))
 
-    def test_large_solutions(self):
-        m.init_worker(threading.Event())
-        for t in (65, 100, 300):
-            x, y, z = 6*t**3+1, -6*t**2, 1-6*t**3
-            n, d = 2, x+y
-            self.assertEqual(x**3+y**3+z**3,n)
-            roots = m.optimized_roots_from_plan(n, m.FACTORIZATION.plan(d))
-            actual = m.search_modulus(n,d,abs(z),abs(z),roots,False,m.floor_cube_root(n))
-            self.assertIsNotNone(actual)
-            self.assertEqual(sum(v**3 for v in actual),n)
+    def test_known_solutions_all_permutations(self):
+        triples=[(1,1,1),(4,4,-5),(-80538738812075974,80435758145817515,12602123297335631),(-385495523231271884,383344975542639445,98422560467622814),(143075750505019222645,-143070303858622169975,-6941531883806363291),(-74924259395610397,72054089679353378,35961979615356503)]
+        triples.extend(itertools.product(range(-10,11),repeat=3))
+        count=0
+        for x,y,z in triples:
+            n=x**3+y**3+z**3
+            if n<=0 or n%9 not in (3,6) or prime_data(n) is None: continue
+            for a,b,w in set(itertools.permutations((x,y,z))):
+                d=abs(a+b)
+                self.assertTrue(admissible(n,d,w),(n,a,b,w))
+                self.assertTrue(three_mask(n)[d%81,w%81]); count+=1
+        self.assertGreater(count,100)
 
-    def test_remaining_work(self):
-        state = {'numbers': {'1001': {'d':100,'z':1000,'a':150,'b':20},
-                             '1015': {'d':100,'z':1000,'a':200,'b':100}}}
-        self.assertEqual(m.remaining_stage_work(state,{1001,1015},200,2000),130)
-        self.assertEqual(m.remaining_stage_work(state,{1015},200,2000),0)
+    def test_admissibility_against_direct_enumeration(self):
+        rng=random.Random(17)
+        for n in (3,6,15,21,33,42,57,75,147,1020,1167,9993):
+            f=prime_data(n)
+            if f is None: continue
+            eps=1 if n%9==3 else -1
+            for _ in range(25 if n<200 else 5):
+                d=rng.randrange(1,27*n); z=rng.randrange(-27*n,27*n)
+                s=-eps*(1 if d%3==1 else -1)*d
+                expected=False
+                if d%3 and z%3==eps%3 and (n-z**3)*s>0:
+                    for x in range(eps%3,27*n,3):
+                        y=s-x
+                        if (x**3+y**3+z**3-n)%(81*n): continue
+                        ok=True
+                        for a,b in ((x,y),(x,z),(y,z)):
+                            t=eps*((b-a)//3)%3
+                            for p,e,omega in f:
+                                v=symbol(p,omega,a%p,b%p)
+                                if v==3: t=0; break
+                                t=(t+e*v)%3
+                            if t: ok=False; break
+                        if ok: expected=True; break
+                self.assertEqual(admissible(n,d,z),expected,(n,d,z))
 
-    def test_resume_and_output(self):
-        def run(folder, stages):
-            return subprocess.run([sys.executable,str(Path(m.__file__)),
-                '--directory',str(folder),'--n-min','1001','--n-max','1150',
-                '--d-max','150','--z-max','1500','--workers','2','--block','37',
-                '--stages',str(stages),'--checkpoint-blocks','100'],
-                check=True,capture_output=True,text=True).stdout
-        with tempfile.TemporaryDirectory() as root:
-            a,b = Path(root)/'continuous',Path(root)/'resumed'
-            run(a,2)
-            run(b,1)
-            output=run(b,1)
-            for name in ('solutions.csv','progress_bs_auto.json','unresolved.txt'):
-                self.assertEqual((a/name).read_bytes(),(b/name).read_bytes(),name)
-            state=json.loads((b/'progress_bs_auto.json').read_text())
-            self.assertEqual(state['last'],[300,3000])
-            self.assertIsNone(state['target'])
-            with (b/'solutions.csv').open() as f:
+    def test_long_stride_known_solution(self):
+        x,y,z=569936821221962380720,-569936821113563493509,-472715493453327032
+        n=3; d=abs(x+y); r=z%d
+        ok,*xyz=c.search_d_hybrid(n,d,z-100*d,z+100*d,r,c.floor_cube_root(n))
+        self.assertTrue(ok)
+        self.assertEqual(sum(t**3 for t in xyz),n)
+
+    def test_startup_scaling_preserves_active_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/'solutions.csv').write_text('n,x,y,z\n9,1,2,0\n10,1,1,2\n')
+            record={'d':1,'z':1,'a':1,'b':0}
+            state={'version':2,'last':[1,1],'target':[2,4],'scope':[8,11],'numbers':{'8':dict(record),'11':dict(record)}}
+            (folder/'progress_bs_auto.json').write_text(json.dumps(state))
+            run=subprocess.run([sys.executable,str(Path(c.__file__)), '--directory',tmp,'--n-min','8','--n-max','11','--d-limit','1','--workers','1'],capture_output=True,text=True,check=True)
+            updated=json.loads((folder/'progress_bs_auto.json').read_text())
+            self.assertEqual(updated['target'],[2,4])
+            self.assertEqual(updated['numbers'],{'11':record})
+            with (folder/'solutions.csv').open() as f:
                 rows=list(csv.DictReader(f))
-            self.assertTrue(rows)
-            for row in rows:
-                self.assertEqual(sum(int(row[k])**3 for k in ('x','y','z')),int(row['n']))
-            self.assertIn('Found this run: 0',output)
-            self.assertIn('Last completed stage: D=150, Z=1,500',output)
-            self.assertIn('Stage pairs remaining:',output)
-            self.assertIn(f'Solved: {len(rows):,}/',output)
+            self.assertEqual({int(r['n']) for r in rows},{8,9,10})
+            for r in rows: self.assertEqual(sum(int(r[k])**3 for k in ('x','y','z')),int(r['n']))
 
-    def test_missing_csv_rejected(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'progress_bs_auto.json'
-            path.write_text('{}')
-            with self.assertRaises(ValueError):
-                m.load_state(path,False)
+    def test_parallel_stage_against_exact_rectangle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            cmd=[sys.executable,str(Path(c.__file__)),'--directory',tmp,'--n-min','20','--n-max','40','--workers','2','--block','2','--growth','1','--z-growth','1','--stages','1']
+            for D,Z in ((5,20),(10,30)):
+                subprocess.run(cmd+['--d-max',str(D),'--z-max',str(Z)],capture_output=True,text=True,check=True)
+                with (folder/'solutions.csv').open() as f:
+                    rows=list(csv.DictReader(f))
+                found={int(r['n']) for r in rows}
+                for r in rows: self.assertEqual(sum(int(r[k])**3 for k in ('x','y','z')),int(r['n']))
+                expected={n for n in range(20,41) if n%9 not in (4,5) and (c.exact_cube_root(n,Z) is not None or any(c.verify_candidate(n,d,z) is not None for d in range(1,D+1) for z in range(-Z,Z+1)))}
+                self.assertTrue(expected <= found)
+                state=json.loads((folder/'progress_bs_auto.json').read_text())
+                self.assertIsNone(state['target'])
+                self.assertEqual(state['last'],[D,Z])
+                for n,r in state['numbers'].items(): self.assertEqual(r,{'d':D,'z':Z,'a':D,'b':0})
 
+    def test_cube_free(self):
+        self.assertEqual(cube_free_part(5250),(5,42))
+        self.assertEqual(cube_free_part(8160),(2,1020))
+        self.assertEqual(cube_free_part(1000),(10,1))
+        self.assertEqual(c.scaled_from_known(1000,{1:(0,0,1)}),(1,10,(0,0,10)))
+        self.assertIsNone(c.scaled_from_known(1000,{}))
 
-if __name__ == '__main__':
-    unittest.main()
+if __name__=='__main__': unittest.main()

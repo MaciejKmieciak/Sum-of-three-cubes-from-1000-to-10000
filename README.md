@@ -72,3 +72,21 @@ python -m unittest -v test_search
 ```
 
 Reference: A. R. Booker and A. V. Sutherland, [On a question of Mordell](https://arxiv.org/abs/2007.01209).
+
+## Large-bound screening and cube scaling
+
+The short-progression Numba kernel uses overflow-safe modular products for D and Z up to 10^15 (with |n| <= 10^12); dense progressions, larger coordinates and other exceptional cases use the arbitrary-precision fallback. Every representation is checked with exact Python integers. The original stage geometry, version 2 checkpoints and `solutions.csv` format are unchanged.
+
+For positive cube-free targets congruent to 3 or 6 modulo 9, the search uses all three cubic-character conditions of Booker–Sutherland, Definition 3.1, with exact local congruences modulo 81*n. A cheap 3-adic filter is applied in the short kernel; the long kernel skips inadmissible classes modulo 81. Full reciprocity is checked on modular-square survivors before exact reconstruction. Other targets retain the general search, including potentially primitive representations of cube-divisible targets. This is not a port of the paper's complete prime-factor enumeration or adaptive auxiliary-prime sieve.
+
+Cube-factor propagation is automatic: an existing or newly discovered representation of m supplies a verified representation of g^3*m for any unresolved target in the configured range. The optional `--known-solutions PATH` accepts a verified `n,x,y,z` CSV, including bases outside your range. You may repeat this option. Existing solutions are never replaced. Imported and scaled results are identified in console logs; the four-column CSV does not store provenance. The search does not create additional jobs outside its configured range.
+
+The included `known_bases.csv` is an optional small set of previously collected exact triples (including Booker–Sutherland's results and selected archival entries). It is not a complete database; source material includes https://arxiv.org/abs/2007.01209, https://wwwuser.gwdguser.de/~jjahnel/Arbeiten/Liste/threecubes_20070419.txt and https://gist.github.com/Centrinia/51789c2ebdbc74098faefc7cdf68e1a4. All bundled entries are arithmetically verified, not claimed as new discoveries or minimal solutions.
+
+To use it:
+
+```bash
+python -u main_bs_auto_hybrid.py --directory data --workers 15 --known-solutions known_bases.csv
+```
+
+The active stage is always resumed before applying new expansion settings. For a subsequent D-only expansion, set `--growth 2 --z-growth 1 --stages 1`. For conservative complete-height-oriented expansion, set `--stage-policy coverage`. Choose limits according to available time and budget. Do not edit the checkpoint to force a new ratio mid-stage.
