@@ -1,10 +1,10 @@
-# Sums of Three Cubes
+# Sums of Three Cubes — Cloud Edition V5
 
-Finds integer representations `x^3 + y^3 + z^3 = n` using a parallel, simplified Booker–Sutherland search. Negative and zero components are allowed. Integers congruent to 4 or 5 modulo 9 are excluded. The search stops at the first verified representation for each target; it does not certify minimality.
+Parallel search for integer representations `x^3 + y^3 + z^3 = n`, including negative and zero components. Integers congruent to 4 or 5 modulo 9 are excluded. Search stops at the first verified representation for each target; it does not certify minimality.
 
 ## Setup
 
-Requires Python 3.10+ and compatible versions of NumPy, Numba and SymPy. On Ubuntu:
+Requires Python 3.10+ and compatible NumPy, Numba and SymPy. On Ubuntu:
 
 ```bash
 sudo apt update
@@ -12,81 +12,76 @@ sudo apt install -y python3 python3-venv tmux
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
-
-Run from the project directory. Example for an eight-vCPU cloud VM:
-
-```bash
 mkdir -p data
 tmux new -s cubes
 ```
 
-Inside tmux:
+Inside tmux, from the project directory:
 
 ```bash
 source .venv/bin/activate
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 set -o pipefail
-python -u main_bs_auto_hybrid.py --directory data --workers 7 2>&1 | tee -a search.log
+python -u main_bs_auto_hybrid.py --directory data --workers 15 --known-solutions known_bases.csv 2>&1 | tee -a search.log
 ```
 
-Detach with Ctrl+B, then D. Reconnect with `tmux attach -t cubes`. Stop the search with Ctrl+C and allow it to save before stopping the VM. After a VM restart, launch the same command again. tmux does not survive a reboot.
+The example assumes 16 vCPUs. Adjust workers to available memory and CPU resources. Detach with Ctrl+B, then D; reconnect with `tmux attach -t cubes`. Stop with Ctrl+C and allow checkpoint saving before shutting down the VM. Restart with the same command after a reboot.
+
+## Search algorithm
+
+The search geometry is `1 <= |x+y| <= D` and `|z| <= Z`. Perfect cubes are handled separately. V5 enumerates primes with a segmented sieve and constructs admissible prime-power products in descending prime order, composing cube roots incrementally with CRT. Modulus 1 is assigned to a dedicated sentinel work unit. Empty local root sets prune entire branches. Bounded reusable cofactor tables accelerate large-prime work units. Prime powers, singular roots, the prime 3 and cube-divisible targets are handled without restricting the search to primitive or canonically ordered triples.
+
+Short progressions use compiled overflow-safe modular screening for D and Z up to 10^15 and |n| <= 10^12. Longer progressions use a bounded dynamic CRT wheel and exact integer arithmetic. For positive cube-free targets congruent to 3 or 6 modulo 9, all three Booker–Sutherland cubic-character conditions are checked on their applicable domain. Every representation is verified by exact Python integer arithmetic. Prime enumeration uses a bounded segmented sieve through 10^12 and SymPy's prime iterator above that bound; the extreme range above 2^64 has not been independently certified or benchmarked.
 
 ## Search settings
 
-Defaults: targets 1001–10000, initial D=10,000 and Z=100,000, both doubling each stage. The program searches `1 <= |x+y| <= D` and `|z| <= Z`, handles perfect cubes separately, and does not repeat fully checkpointed regions. It uses segmented factorization, specialized modular cube roots, CRT, exact congruence filters, batched workers and compiled Numba screening with arbitrary-precision arithmetic where needed.
+Defaults: targets 1001–10000, initial D=10,000, Z=240,000, D doubling each stage, discovery-oriented Z/D=24. The ratio is configurable, never reduces a saved bound, and does not change an active stage. It is an experimentally informed heuristic, not a proven universal optimum. For complete-height-oriented search, use `--z-over-d 97/20` (4.85), or `--stage-policy coverage` for the conservative coverage policy.
 
 | Option | Purpose |
 |---|---|
 | `--directory PATH` | Data directory (default: script directory) |
 | `--workers N` | Worker processes (default: logical CPUs minus one, capped at 16) |
 | `--n-min N`, `--n-max N` | Inclusive target range |
-| `--d-max D`, `--z-max Z` | Initial/minimum stage bounds |
-| `--growth N`, `--z-growth N` | Growth factors (default: 2; Z follows D unless specified) |
+| `--d-max D`, `--z-max Z` | Initial/minimum stage bounds (Z derived from ratio by default) |
+| `--growth N` | D growth factor, default 2 |
+| `--z-growth N` | Z growth factor for fixed/coverage policies |
+| `--stage-policy ratio`, `fixed`, `coverage` | Default ratio policy, independent growth, or coverage-preserving reduction |
+| `--z-over-d R` | Ratio-policy Z/D, default 24; accepts decimal or fraction |
 | `--stages N` | Stop after N completed stages in this run |
 | `--d-limit D`, `--z-limit Z` | Maximum search bounds |
-| `--stage-policy coverage` | Optional smaller Z preserving the complete-height bound; fixed growth is default |
+| `--block N` | Maximum width of a prime-index work unit, default 4096 |
+| `--target-batch N` | Maximum targets grouped per task, default 8 |
+| `--checkpoint-blocks N` | Completed block results per checkpoint, default 20 |
+| `--known-solutions PATH` | Verified seed CSV; repeatable |
 
-See `python main_bs_auto_hybrid.py --help` for advanced scheduling and checkpoint settings. Changing the expansion policy can change which representations are found first.
+Explicit `--z-growth` selects fixed growth when no policy is named. See `python main_bs_auto_hybrid.py --help` for all options. Changing traversal or expansion policy can change the first representation found.
 
-## Data and resuming
+## Data, migration and restart
 
-- `solutions.csv`: verified representations (`n,x,y,z`).
-- `progress_bs_auto.json`: version 2 checkpoint, including partially completed stages.
-- `unresolved.txt`: current unresolved targets; regenerated from the search state.
+- `solutions.csv`: verified representations (`n,x,y,z`). Existing rows are not overwritten.
+- `progress_bs_auto.json`: version 3 checkpoint.
+- `unresolved.txt`: regenerated from current search state.
 
-To transfer existing progress, stop the original program, back up the files, and copy the CSV and JSON together into `data/` before launching. Use the same target range for an active stage. Only these English filenames and version 2 checkpoints are supported. Do not run multiple instances against the same directory.
+Stop the old program cleanly and back up the live data directory before updating. Keep the existing CSV and JSON together, with the same target range for an active stage. On first V5 startup, a valid version 2 checkpoint is automatically backed up with the CSV and unresolved list in a new `v2-backup-*` subdirectory. V5 then migrates the checkpoint to version 3. Version 3 is not readable by V4; rollback requires the version 2 backup (and may repeat V5 work).
 
-The CSV is synchronized before checkpoint replacement. A hard shutdown may repeat uncommitted blocks. Download regular backups of both files; stop the program before copying them for a consistent backup. A missing CSV with an existing checkpoint is an error, not a fresh search.
+An active stage keeps its original D and Z. For each unresolved n, its completed rectangle `(d,z)` and original committed d-prefixes `a,b` are frozen. Only the two remaining strips are enumerated: A = `a+1 <= d_new <= D`, `|z_new| <= Z`; B = `b+1 <= d_new <= d`, `z+1 <= |z_new| <= Z`. Each strip gets its own largest-prime-factor cursor (`pa` or `pb`, absent means zero); p=1 represents d=1. A prime-index interval owns precisely the moduli with largest prime factor in that interval, additionally restricted to the strip's d bounds. The two cursors advance only after complete ordered block results. When both strips finish, the completed rectangle advances and cursors are cleared. This preserves committed coverage without re-screening completed pairs; root generation can still construct intermediate products outside the strip.
 
-## Console output
+The active stage is always resumed before applying new expansion settings. Do not edit the checkpoint to change its ratio or cursors. The CSV is synchronized before atomic checkpoint replacement. A hard shutdown may repeat uncommitted blocks. Download regular consistent backups; never run multiple coordinators against the same directory. A missing CSV with an existing checkpoint is an error.
 
-All timestamps use UTC. `Solved` is cumulative for the configured admissible target range, including loaded results. `Found this run` resets only on process restart, not on each stage. Progress is printed approximately every 30 seconds during active searching, independently of checkpoint writes. `Stage pairs remaining` counts modulus-target pairs still needed in the current stage, not candidate values or estimated runtime; it can drop when a target is solved.
+## Console output and coverage
 
-Coverage is based on completed common search rectangles only. Guaranteed complete height means every possible representation up to that maximum absolute component has been covered for the purpose of finding a solution. The separate component upper bound is not a completeness guarantee.
+Timestamps use UTC. `Solved` is cumulative for the configured admissible target range; `Found this run` resets on restart. Progress is printed approximately every 30 seconds. `Prime-index slots remaining` counts integers in uncommitted prime-index intervals across targets and strips; it is not the number of primes, moduli, candidates or a time estimate.
+
+Coverage is based only on common completed rectangles. Guaranteed complete height means the search covers existence of representations up to that maximum absolute component. The separate component upper bound is not a completeness guarantee. Choosing Z/D above approximately 4.847 increases reach for skewed solutions but does not increase the complete-height guarantee at fixed D.
+
+## Cube scaling
+
+An existing or newly discovered representation of m supplies a verified representation of g^3*m for unresolved targets. `--known-solutions PATH` accepts a verified four-column CSV, including bases outside the configured range. The bundled `known_bases.csv` is a small optional collection of exact triples, not a complete database. Sources include Booker–Sutherland, archival Jahnel data and a public sums-of-three-cubes collection. Imported/scaled representations are identified in console logs; the four-column CSV does not retain provenance. The search does not create additional jobs outside the configured target range.
 
 ## Tests
 
 ```bash
-python -m unittest -v test_search
+python -m unittest -v
 ```
 
-Reference: A. R. Booker and A. V. Sutherland, [On a question of Mordell](https://arxiv.org/abs/2007.01209).
-
-## Large-bound screening and cube scaling
-
-The short-progression Numba kernel uses overflow-safe modular products for D and Z up to 10^15 (with |n| <= 10^12); dense progressions, larger coordinates and other exceptional cases use the arbitrary-precision fallback. Every representation is checked with exact Python integers. The original stage geometry, version 2 checkpoints and `solutions.csv` format are unchanged.
-
-For positive cube-free targets congruent to 3 or 6 modulo 9, the search uses all three cubic-character conditions of Booker–Sutherland, Definition 3.1, with exact local congruences modulo 81*n. A cheap 3-adic filter is applied in the short kernel; the long kernel skips inadmissible classes modulo 81. Full reciprocity is checked on modular-square survivors before exact reconstruction. Other targets retain the general search, including potentially primitive representations of cube-divisible targets. This is not a port of the paper's complete prime-factor enumeration or adaptive auxiliary-prime sieve.
-
-Cube-factor propagation is automatic: an existing or newly discovered representation of m supplies a verified representation of g^3*m for any unresolved target in the configured range. The optional `--known-solutions PATH` accepts a verified `n,x,y,z` CSV, including bases outside your range. You may repeat this option. Existing solutions are never replaced. Imported and scaled results are identified in console logs; the four-column CSV does not store provenance. The search does not create additional jobs outside its configured range.
-
-The included `known_bases.csv` is an optional small set of previously collected exact triples (including Booker–Sutherland's results and selected archival entries). It is not a complete database; source material includes https://arxiv.org/abs/2007.01209, https://wwwuser.gwdguser.de/~jjahnel/Arbeiten/Liste/threecubes_20070419.txt and https://gist.github.com/Centrinia/51789c2ebdbc74098faefc7cdf68e1a4. All bundled entries are arithmetically verified, not claimed as new discoveries or minimal solutions.
-
-To use it:
-
-```bash
-python -u main_bs_auto_hybrid.py --directory data --workers 15 --known-solutions known_bases.csv
-```
-
-The active stage is always resumed before applying new expansion settings. For a subsequent D-only expansion, set `--growth 2 --z-growth 1 --stages 1`. For conservative complete-height-oriented expansion, set `--stage-policy coverage`. Choose limits according to available time and budget. Do not edit the checkpoint to force a new ratio mid-stage.
+Reference: A. R. Booker and A. V. Sutherland, [On a question of Mordell](https://arxiv.org/abs/2007.01209), especially Sections 3.1 and 4. V5 adapts largest-prime-factor enumeration to a generalized rectangular search; it is not a complete port of the paper's native C implementation.

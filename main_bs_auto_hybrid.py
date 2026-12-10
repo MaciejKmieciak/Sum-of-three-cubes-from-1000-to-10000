@@ -1,11 +1,11 @@
 """Automatic search for sums of three cubes.
 Simplified Booker-Sutherland method, CRT, Numba, and multiprocessing.
 Expands rectangles in d and |z| without rechecking completed regions.
-Saves version 2 state in progress_bs_auto.json.
+Saves version 3 state in progress_bs_auto.json.
 Arbitrary precision: compiled modular sieve and exact Python integer verification.
 Reports guaranteed coverage and upper bounds on components after each stage.
-Uses cached segmented factorization, specialized cube roots, local congruence
-rejection, batched targets, and compiled short-progression screening.
+Uses segmented prime enumeration, incremental CRT, specialized cube roots,
+local congruence rejection, batched targets, and compiled progression screening.
 """
 import argparse
 import csv
@@ -14,31 +14,34 @@ import math
 import multiprocessing as mp
 import os
 import signal
+import shutil
+import tempfile
 import time
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from functools import lru_cache
+from fractions import Fraction
 from itertools import islice, groupby
 from pathlib import Path
 
 import numpy as np
 from numba import njit
-from sympy import factorint
 from reciprocity import admissible, cube_free_part, prime_data, three_mask
+from auxiliary import MIN_BATCH, polynomial, wheel_candidates
+from enumeration import Enumerator, primes_in, sieve_segment, base_primes
+from itertools import chain
 
 # ================= CONFIGURATION =================
 N_MIN = 1001
 N_MAX = 10000
 D_MAX = 10000  # initial D
-Z_MAX = 100000  # initial Z
+Z_MAX = 100000  # historical initial Z for fixed/coverage policies
+DEFAULT_Z_OVER_D = Fraction(24, 1)  # discovery-oriented, configurable
 GROWTH_FACTOR = 2
-SEGMENT_SIZE = 1024
-SEGMENT_CACHE_SIZE = 16
-MAX_PRIME_SIEVE = 1_000_000  # bound temporary and persistent sieve memory
 CANDIDATE_BATCH_SIZE = 100_000
 DEFAULT_WORKERS = min(16, max(1, (os.cpu_count() or 2) - 1))
-D_BLOCK_SIZE = 250
+D_BLOCK_SIZE = 4096  # maximum integer width of a prime work unit
 TARGET_BATCH_SIZE = 8
 COMPILED_D_LIMIT = 10**15
 DIRECT_CUBE_LIMIT = 2_000_000
@@ -64,20 +67,6 @@ M = 64*63*65*11*17*19*23*31
 L = 3*M
 assert 8*L < 2**63
 
-
-
-@njit(cache=True, nogil=True)
-def spf_sieve(limit):
-    """Smallest prime factor of each integer <= limit (entries 0 and 1 are zero)."""
-    spf = np.zeros(limit + 1, dtype=np.int32)
-    for i in range(2, limit + 1):
-        if spf[i] == 0:
-            spf[i] = i
-            if i <= limit // i:
-                for j in range(i*i, limit + 1, i):
-                    if spf[j] == 0:
-                        spf[j] = i
-    return spf
 
 
 @lru_cache(maxsize=32768)
@@ -185,62 +174,6 @@ def prime_power_cube_roots(a, p, q):
     return tuple(scale*(r+j*reduced) for j in range(scale*scale) for r in roots)
 
 
-@lru_cache(maxsize=8192)
-def factor_large_modulus(d):
-    return tuple((int(p), int(e)) for p, e in factorint(d).items())
-
-
-def crt_plan(factors):
-    """Prepare modulus-dependent CRT coefficients once, using Python integers."""
-    modulus = 1
-    plan = []
-    for p, e in factors:
-        q = p**e
-        plan.append((p, q, modulus, pow(modulus, -1, q)))
-        modulus *= q
-    return tuple(plan)
-
-
-@njit(cache=True, nogil=True)
-def compose_crt_int64(roots, local, modulus, inverse, q):
-    """Ordered CRT product. Caller guarantees d <= 2**31-1."""
-    result = np.empty(len(roots)*len(local), dtype=np.int64)
-    i = 0
-    for r in roots:
-        for t in local:
-            result[i] = r + modulus * (((t-r)*inverse) % q)
-            i += 1
-    return result
-
-
-def optimized_roots_from_plan(n, plan):
-    """Reject nonresidues before forming CRT products; preserve root order."""
-    if not plan:
-        return [0]
-    local = []
-    for p, q, modulus, inverse in plan:
-        roots = prime_power_cube_roots(n % q, p, q)
-        if p == 3:
-            # If 3 divides d, 3d divides x^3+y^3. Cubing any lift
-            # of r modulo q gives the same residue modulo 3q.
-            # Filter before CRT; the surviving root order is unchanged.
-            roots = tuple(r for r in roots if pow(r, 3, 3*q) == n % (3*q))
-        if not roots:
-            return []
-        local.append(roots)
-    roots = list(local[0])
-    safe = plan[-1][1]*plan[-1][2] <= 2**31-1
-    for (_, q, modulus, inverse), values in zip(plan[1:], local[1:]):
-        if safe and len(roots)*len(values) >= 128:
-            roots = compose_crt_int64(np.asarray(roots, dtype=np.int64),
-                                      np.asarray(values, dtype=np.int64),
-                                      modulus, inverse, q).tolist()
-        else:
-            roots = [r + modulus * (((t-r)*inverse) % q)
-                     for r in roots for t in values]
-    return roots
-
-
 # If x+y = +/-d, enumerate all possible sums modulo 27 exactly.
 # Rows indexed by n % 27, stored as bitmasks of allowed d residues.
 def local_masks(modulus):
@@ -261,80 +194,6 @@ EMPTY_INT64 = np.empty(0, dtype=np.int64)
 
 def local_admissible(n, d):
     return bool(LOCAL_MASKS[n % 27] & (1 << (d % 27)))
-
-
-class SegmentedFactorization:
-    """Per-worker bounded cache of exact factorizations and CRT plans.
-
-    Factor aligned consecutive intervals once, then reuse their plans across
-    targets and jobs. Only a small, lazily grown prime sieve is needed.
-    All segment arithmetic uses Python integers, including very large d.
-    """
-
-    def __init__(self, segment_size=SEGMENT_SIZE, cache_size=SEGMENT_CACHE_SIZE):
-        self.prime_ceiling = MAX_PRIME_SIEVE
-        self.prime_limit = 1
-        self.primes = ()
-        self.segment_size = segment_size
-        self.get_segment = lru_cache(maxsize=cache_size)(self._factor_segment)
-        self.get_large_plan = lru_cache(maxsize=segment_size*cache_size)(
-            self._factor_single)
-
-    def _ensure_primes(self, required):
-        target = min(required, self.prime_ceiling)
-        if target <= self.prime_limit:
-            return
-        limit = min(self.prime_ceiling, max(target, 32, 2*self.prime_limit))
-        spf = spf_sieve(limit)
-        self.primes = tuple(map(int, np.flatnonzero(
-            spf[2:] == np.arange(2, limit+1, dtype=np.int32)) + 2))
-        self.prime_limit = limit
-
-    def _factor_segment(self, start):
-        end = start + self.segment_size - 1
-        required = math.isqrt(end)
-        self._ensure_primes(required)
-        remaining = list(range(start, end+1))
-        factors = [[] for _ in remaining]
-        for p in self.primes:
-            if p*p > end:
-                break
-            for i in range((-start) % p, self.segment_size, p):
-                value = remaining[i]
-                exponent = 0
-                while value % p == 0:
-                    value //= p
-                    exponent += 1
-                if exponent:
-                    factors[i].append((p, exponent))
-                    remaining[i] = value
-        plans = []
-        for known, residual in zip(factors, remaining):
-            if residual > 1:
-                if self.prime_limit >= required or residual <= self.prime_limit**2:
-                    # No untested prime can divide a composite this small.
-                    known.append((residual, 1))
-                else:
-                    # The bounded sieve may not reach sqrt(end). Factor the
-                    # residual exactly; never assume that it is prime.
-                    known.extend(sorted(factor_large_modulus(residual)))
-            plans.append(crt_plan(known))
-        return tuple(plans)
-
-    @staticmethod
-    def _factor_single(d):
-        return crt_plan(sorted(factor_large_modulus(d)))
-
-    def plan(self, d):
-        if d < 1:
-            raise ValueError('The modulus must be positive')
-        offset = (d-1) % self.segment_size
-        start = d-offset
-        if start+self.segment_size-1 > MAX_PRIME_SIEVE**2:
-            # At extreme bounds, avoid eagerly factoring many potentially
-            # difficult neighbors before the requested modulus is searched.
-            return self.get_large_plan(d)
-        return self.get_segment(start)[offset]
 
 
 @njit(cache=True, nogil=True)
@@ -469,7 +328,10 @@ def search_d_hybrid(n, d, zlo, zhi, r, cube_root, stop=None):
                 count = min(CANDIDATE_BATCH_SIZE, (hi-z0)//step+1)
                 if count <= 0:
                     continue
-                hits = large_integer_sieve(*sieve_parameters(n,d,z0,stride),sign,count)
+                if count >= MIN_BATCH:
+                    hits = wheel_candidates(*polynomial(n,d,z0,stride,sign),d%2,count)
+                else:
+                    hits = large_integer_sieve(*sieve_parameters(n,d,z0,stride),sign,count)
                 for k in hits:
                     z = z0+int(k)*step
                     if not admissible(n, d, z):
@@ -629,15 +491,13 @@ def duration(seconds):
     return (f'{days}d ' if days else '') + f'{hours:02d}:{minutes:02d}:{seconds:02d}'
 
 
-def remaining_stage_work(state, unresolved, D, Z):
-    # Count remaining (target, modulus, strip) slots, not candidate z values.
-    # Solved targets are removed; the count is not a time estimate.
-    total = 0
+def remaining_stage_work(state,unresolved,D,Z):
+    # Prime-index slots, not counts of primes/moduli or predicted runtime.
+    total=0
     for n in unresolved:
-        r = state['numbers'][str(n)]
-        total += max(0, D-r['a'])
-        if r['z'] < Z:
-            total += max(0, r['d']-r['b'])
+        r=state['numbers'][str(n)]
+        if r['a']<D: total+=max(0,D-r.get('pa',0))
+        if r['z']<Z and r['b']<r['d']: total+=max(0,r['d']-r.get('pb',0))
     return total
 
 
@@ -741,10 +601,10 @@ def z_intervals(zmin, zmax):
 
 
 def init_worker(stop):
-    global STOP, FACTORIZATION
+    global STOP, ENUMERATOR
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     STOP = stop
-    FACTORIZATION = SegmentedFactorization()
+    ENUMERATOR = Enumerator(prime_power_cube_roots, local_admissible, STOP)
 
 
 def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
@@ -811,41 +671,27 @@ def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
 
 
 def worker_batch(jobs):
-    """Search matching rectangles d-major, sharing one modulus plan.
-
-    Return each original block result in submission order, even if the
-    calculations were interleaved. Incomplete blocks never advance coverage.
-    """
-    results = []
-    for _, group in groupby(jobs, key=lambda j: j[1:]):
-        group = list(group)
-        _, phase, a, b, zmin, zmax = group[0]
-        active = {i: (job, is_int64_safe(job[0], b, zmax), floor_cube_root(job[0]))
-                  for i, job in enumerate(group)}
-        completed = {}
-        for d in range(a, b+1):
-            if not active or STOP.is_set():
-                break
-            plan = None
-            for i, (job, fast, cube_root) in list(active.items()):
-                if STOP.is_set():
-                    break
-                n = job[0]
-                if not local_admissible(n, d):
-                    continue
-                if plan is None:
-                    plan = FACTORIZATION.plan(d)
-                roots = optimized_roots_from_plan(n, plan)
-                if not roots:
-                    continue
-                xyz = search_modulus(n, d, zmin, zmax, roots, fast, cube_root)
-                if STOP.is_set():
-                    break
-                if xyz is not None:
-                    completed[i] = (job, xyz, True)
-                    del active[i]
-        for i, (job, _, _) in active.items():
-            completed[i] = (job, None, not STOP.is_set())
+    """Prime-major work units, restricted to each original unsearched strip."""
+    results=[]
+    for _, group in groupby(jobs,key=lambda j:j[1:]):
+        group=list(group)
+        _,phase,pa,pb,a,b,zmin,zmax=group[0]
+        active={i:(job,is_int64_safe(job[0],b,zmax),floor_cube_root(job[0]))
+                for i,job in enumerate(group)}
+        completed={}
+        primes=chain((1,) if pa==1 else (),primes_in(pa,pb))
+        for p in primes:
+            if not active or STOP.is_set(): break
+            for i,(job,fast,cube_root) in list(active.items()):
+                n=job[0]
+                for d,roots in ENUMERATOR.for_prime(n,p,a,b):
+                    if STOP.is_set(): break
+                    xyz=search_modulus(n,d,zmin,zmax,roots,fast,cube_root)
+                    if STOP.is_set(): break
+                    if xyz is not None:
+                        completed[i]=(job,xyz,True);del active[i];break
+        for i,(job,_,_) in active.items():
+            completed[i]=(job,None,not STOP.is_set())
         results.extend(completed[i] for i in range(len(group)))
     return results
 
@@ -855,7 +701,7 @@ def empty_record():
 
 
 def load_state(path, csv_ok):
-    state = {'version': 2, 'last': None, 'target': None, 'scope': None, 'numbers': {}}
+    state = {'version': 3, 'last': None, 'target': None, 'scope': None, 'numbers': {}}
     if not csv_ok:
         if path.exists():
             raise ValueError('Checkpoint exists but solutions.csv is missing or empty. Restore both files before resuming.')
@@ -863,8 +709,8 @@ def load_state(path, csv_ok):
     if path.exists():
         try:
             state = json.loads(path.read_text(encoding='utf-8'))
-            if state['version'] != 2 or not isinstance(state['numbers'], dict):
-                raise ValueError('Only version 2 checkpoints are supported')
+            if state['version'] not in (2,3) or not isinstance(state['numbers'], dict):
+                raise ValueError('Only version 2 and 3 checkpoints are supported')
             for k in ('last', 'target'):
                 t = state[k]
                 if t is not None and (len(t) != 2 or not all(type(v) is int for v in t) or t[0]<1 or t[1]<0):
@@ -880,6 +726,17 @@ def load_state(path, csv_ok):
                         raise ValueError('Invalid stage state')
                 elif a>state['target'][0] or z>state['target'][1]:
                     raise ValueError('Invalid stage state')
+                if state['version']==3:
+                    for phase,limit in (('pa',state['target'][0] if state['target'] else 0),('pb',d if state['target'] else 0)):
+                        cursor=r.get(phase,0)
+                        if type(cursor) is not int or not 0<=cursor<=limit:
+                            raise ValueError('Invalid prime cursor')
+            if state['version']==2:
+                # Freeze old d-prefix markers. Prime cursors begin at zero:
+                # enumerate only the exact complement of those old prefixes.
+                for r in state['numbers'].values():
+                    r.pop('pa',None);r.pop('pb',None)
+                state['version']=3
             return state
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
             raise ValueError(f'Cannot read {path}. Keep a backup; delete the file only if you intend to repeat the computations.') from e
@@ -899,6 +756,10 @@ def choose_target(state, args):
         z = max(args.z_max,max_z,max(1,last[1])*args.z_growth)
     if args.d_limit is not None:
         d = min(d, args.d_limit)
+    if getattr(args, 'stage_policy', 'fixed') == 'ratio':
+        ratio = getattr(args, 'z_over_d', DEFAULT_Z_OVER_D)
+        z = max(args.z_max, max_z, last[1] if last else 0,
+                (d*ratio.numerator + ratio.denominator-1)//ratio.denominator)
     if args.z_limit is not None:
         z = min(z, args.z_limit)
     if d < max_d or z < max_z:
@@ -910,36 +771,48 @@ def choose_target(state, args):
     return [d,z]
 
 
-def stage_complete(r, D, Z):
-    return r['a'] >= D and (Z <= r['z'] or r['b'] >= r['d'])
+def stage_complete(r,D,Z):
+    return ((r['a']>=D or r.get('pa',0)>=D) and
+            (Z<=r['z'] or r['b']>=r['d'] or r.get('pb',0)>=r['d']))
 
 
-def jobs_for_stage(state, unresolved, D, Z, block):
-    # Snapshot the progress markers so the generator is independent of checkpoint updates.
-    snapshot = {n: dict(state['numbers'][str(n)]) for n in sorted(unresolved)}
-    # A: new d, all z. B: old d, only new |z|.
+def prime_blocks(first,last,block):
+    # Small primes own more composite moduli. Shorter units reduce imbalance.
+    while first<=last:
+        width=min(block,max(128,first*4096//max(1,last)))
+        right=min(last,first+width-1)
+        yield first,right
+        first=right+1
+
+
+def jobs_for_stage(state,unresolved,D,Z,block):
+    snapshot={n:dict(state['numbers'][str(n)]) for n in sorted(unresolved)}
     for phase in ('a','b'):
-        if phase == 'a':
-            ranges = {n:(r['a']+1,D,0,Z) for n,r in snapshot.items()}
+        if phase=='a':
+            ranges={n:(r.get('pa',0)+1,D,r['a']+1,D,0,Z) for n,r in snapshot.items()}
         else:
-            ranges = {n:(r['b']+1,r['d'],r['z']+1,Z)
-                      for n,r in snapshot.items() if r['z'] < Z}
-        ranges = {n:t for n,t in ranges.items() if t[0]<=t[1] and t[2]<=t[3]}
-        if not ranges:
-            continue
-        first = min(t[0] for t in ranges.values())
-        last = max(t[1] for t in ranges.values())
-        for left in range(first,last+1,block):
-            right = left+block-1
-            for n,(a,b,zmin,zmax) in ranges.items():
-                if n not in unresolved:
-                    continue
-                lo,hi = max(left,a),min(right,b)
-                if lo <= hi:
-                    yield n,phase,lo,hi,zmin,zmax
+            ranges={n:(r.get('pb',0)+1,r['d'],r['b']+1,r['d'],r['z']+1,Z)
+                    for n,r in snapshot.items() if r['z']<Z}
+        ranges={n:t for n,t in ranges.items() if t[0]<=t[1] and t[2]<=t[3] and t[4]<=t[5]}
+        if not ranges: continue
+        for left,right in prime_blocks(min(t[0] for t in ranges.values()),max(t[1] for t in ranges.values()),block):
+            for n,(a,b,dl,dh,zmin,zmax) in ranges.items():
+                if n not in unresolved: continue
+                lo,hi=max(a,left),min(b,right)
+                if lo<=hi: yield n,phase,lo,hi,dl,dh,zmin,zmax
 
 
 def main(args):
+    # Explicit legacy Z-growth still selects fixed expansion unless a policy
+    # is named. The new ratio policy controls Z from D, not from Z growth.
+    if args.stage_policy is None:
+        args.stage_policy = 'fixed' if args.z_growth is not None else 'ratio'
+    if args.stage_policy == 'ratio' and args.z_growth is not None:
+        raise ValueError('Use --stage-policy fixed or coverage with --z-growth.')
+    if args.z_max is None:
+        args.z_max = 0 if args.stage_policy == 'ratio' else Z_MAX
+    if args.z_over_d <= 0:
+        raise ValueError('--z-over-d must be positive.')
     if args.z_growth is None:
         args.z_growth = args.growth
     if not (1<=args.n_min<=args.n_max and args.d_max>=1 and args.z_max>=0
@@ -957,6 +830,7 @@ def main(args):
     missing_path = folder/'unresolved.txt'
     solutions,csv_ok = load_csv(csv_path)
     state = load_state(state_path, csv_ok)
+    migrating = state_path.exists() and json.loads(state_path.read_text(encoding='utf-8'))['version']==2
     targets = {n for n in range(args.n_min,args.n_max+1) if n%9 not in (4,5)}
     seed_solutions = {}
     for path in args.known_solutions:
@@ -968,6 +842,12 @@ def main(args):
     # Solved integers no longer require search state.
     if state['target'] is not None and state.get('scope') != [args.n_min,args.n_max]:
         raise ValueError('The active stage has a different range of n. Complete it using the previous range or use a separate directory.')
+    if migrating:
+        backup=Path(tempfile.mkdtemp(prefix='v2-backup-',dir=folder))
+        shutil.copy2(state_path,backup/state_path.name)
+        shutil.copy2(csv_path,backup/csv_path.name)
+        if missing_path.exists(): shutil.copy2(missing_path,backup/missing_path.name)
+        log('MIGRATE', f'Preserved version 2 checkpoint and CSV in {backup}; migrating only unsearched strips.')
     for n in solutions:
         state['numbers'].pop(str(n),None)
     for n in unresolved:
@@ -977,11 +857,13 @@ def main(args):
     stages = 0
     blocks = 0
     excluded = args.n_max - args.n_min + 1 - len(targets)
-    log('START', 'Sums of three cubes')
+    log('START', 'Sums of three cubes — V5 largest-prime-factor enumeration')
     log('CONFIG', f'Targets: {args.n_min:,} to {args.n_max:,} | '
         f'Admissible: {len(targets):,} | Excluded (mod 9): {excluded:,}')
-    log('CONFIG', f'Workers: {workers} | Expansion: {args.stage_policy} | '
-        f'Growth D/Z: {args.growth}x/{args.z_growth}x | Data: {folder}')
+    log('CONFIG', f'Workers: {workers} | Expansion: {args.stage_policy} | ' +
+        (f'D growth: {args.growth}x | Target Z/D: {float(args.z_over_d):.6g} | Data: {folder}'
+         if args.stage_policy == 'ratio' else
+         f'Growth D/Z: {args.growth}x/{args.z_growth}x | Data: {folder}'))
     if state['last'] is not None:
         log('RESUME', f'Last completed stage: D={state["last"][0]:,}, Z={state["last"][1]:,}')
     def totals():
@@ -1046,7 +928,7 @@ def main(args):
         def progress(D, Z, stage_start, message='Searching'):
             remaining = remaining_stage_work(state, unresolved, D, Z)
             log('PROGRESS', f'{message} | D={D:,}, Z={Z:,} | {totals()} | '
-                f'Stage pairs remaining: {remaining:,} | '
+                f'Prime-index slots remaining: {remaining:,} | '
                 f'Stage elapsed: {duration(time.perf_counter()-stage_start)} | '
                 f'Run elapsed: {duration(time.perf_counter()-start)}')
 
@@ -1106,11 +988,11 @@ def main(args):
                 if first:
                     if pool is None:
                         log('WORKERS', 'Preparing Numba kernels and starting worker processes (first launch may take longer).')
-                        spf_sieve(2)
+                        sieve_segment(2,32,base_primes(32))
                         search_d_numba(1,1,-1,1,np.array([0],dtype=np.int64))
                         large_integer_sieve(0,0,0,0,0,0,1,1)
+                        wheel_candidates(0,0,0,0,0,MIN_BATCH)
                         compiled_hybrid_candidates(1,1,0,1,np.array([0],dtype=np.int64),1,4,EMPTY_INT64,three_mask(1))
-                        compose_crt_int64(np.array([0],dtype=np.int64),np.array([0],dtype=np.int64),1,1,2)
                         pool=ProcessPoolExecutor(max_workers=workers,mp_context=ctx,
                                                  initializer=init_worker,initargs=(stop,))
                     pending.append(pool.submit(worker_batch,first))
@@ -1136,7 +1018,7 @@ def main(args):
                                 continue
                         pending.popleft()
                         for job,xyz,complete in results:
-                            n,phase,a,b,_,_=job
+                            n,phase,a,b,_,_,_,_=job
                             if not complete:
                                 raise RuntimeError('Incomplete block outside the shutdown procedure.')
                             if n in unresolved:
@@ -1144,9 +1026,10 @@ def main(args):
                                     add_solution(n,xyz)
                                 else:
                                     r=state['numbers'][str(n)]
-                                    if a!=r[phase]+1:
-                                        raise RuntimeError(f'Checkpoint gap: n={n}, region={phase}, d={a}')
-                                    r[phase]=b
+                                    cursor='p'+phase
+                                    if a!=r.get(cursor,0)+1:
+                                        raise RuntimeError(f'Checkpoint gap: n={n}, region={phase}, prime index={a}')
+                                    r[cursor]=b
                             blocks+=1
                             if blocks%args.checkpoint_blocks==0 or time.monotonic()-last_save>=10:
                                 checkpoint()
@@ -1170,6 +1053,7 @@ def main(args):
                         # Keep the previous complete rectangle. During normal operation
                         # (with the same range of n), this branch is never needed.
                         r.update(a=r['d'],b=0)
+                    r.pop('pa',None);r.pop('pb',None)
                 state['last']=[D,Z]
                 state['target']=None
                 state['scope']=None
@@ -1203,18 +1087,20 @@ def cli():
     p.add_argument('--n-min',type=int,default=N_MIN)
     p.add_argument('--n-max',type=int,default=N_MAX)
     p.add_argument('--d-max',type=int,default=D_MAX,help='Initial/minimum stage D')
-    p.add_argument('--z-max',type=int,default=Z_MAX,help='Initial/minimum stage Z')
+    p.add_argument('--z-max',type=int,default=None,help='Initial/minimum stage Z (ratio-derived by default)')
     p.add_argument('--growth',type=int,default=GROWTH_FACTOR,help='D growth factor (>=1)')
     p.add_argument('--z-growth',type=int,default=None,help='Z growth factor; defaults to the D growth factor')
     p.add_argument('--stages',type=int,default=None,help='Number of stages in this run; unlimited by default')
     p.add_argument('--d-limit',type=int,default=None,help='Hard limit on D')
     p.add_argument('--z-limit',type=int,default=None,help='Hard limit on Z')
     p.add_argument('--workers',type=int,default=DEFAULT_WORKERS)
-    p.add_argument('--block',type=int,default=D_BLOCK_SIZE)
+    p.add_argument('--block',type=int,default=D_BLOCK_SIZE,help='Maximum width of largest-prime-factor work units')
     p.add_argument('--target-batch', type=int, default=TARGET_BATCH_SIZE,
                    help='Maximum targets grouped per task (default: 8)')
-    p.add_argument('--stage-policy', choices=('fixed','coverage'), default='fixed',
-                   help='Fixed growth (default), or reduce Z while retaining the complete-height guarantee')
+    p.add_argument('--stage-policy', choices=('ratio','fixed','coverage'), default=None,
+                   help='Ratio (default), fixed growth, or coverage-preserving reduction')
+    p.add_argument('--z-over-d', type=Fraction, default=DEFAULT_Z_OVER_D,
+                   help='Ratio-policy Z/D (default 24; accepts decimal or fraction)')
     p.add_argument('--checkpoint-blocks',type=int,default=CHECKPOINT_INTERVAL)
     p.add_argument('--directory',type=Path,default=DEFAULT_DIRECTORY)
     p.add_argument('--known-solutions',type=Path,action='append',default=[],
