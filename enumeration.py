@@ -44,7 +44,7 @@ def base_bound(limit):
 def segment(lo, hi):
     if isqrt(hi) <= BASE_LIMIT:
         return tuple(map(int,sieve_segment(lo,hi,base_primes(base_bound(isqrt(hi))))))
-    # Exact same dependency as the legacy arbitrary-size factorization path.
+    # Arbitrary-size prime enumeration beyond the bounded segmented sieve.
     return tuple(map(int,primerange(lo,hi+1)))
 
 def primes_in(lo,hi):

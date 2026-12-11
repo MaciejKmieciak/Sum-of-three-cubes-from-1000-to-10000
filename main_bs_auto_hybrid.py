@@ -14,8 +14,6 @@ import math
 import multiprocessing as mp
 import os
 import signal
-import shutil
-import tempfile
 import time
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeout
@@ -31,26 +29,28 @@ from reciprocity import admissible, cube_free_part, prime_data, three_mask
 from auxiliary import MIN_BATCH, polynomial, wheel_candidates
 from enumeration import Enumerator, primes_in, sieve_segment, base_primes
 from itertools import chain
+import native
+from stage_progress import StageProgress, total_slots
 
 # ================= CONFIGURATION =================
 N_MIN = 1001
 N_MAX = 10000
 D_MAX = 10000  # initial D
-Z_MAX = 100000  # historical initial Z for fixed/coverage policies
-DEFAULT_Z_OVER_D = Fraction(24, 1)  # discovery-oriented, configurable
+DEFAULT_Z_OVER_D = Fraction(11, 2)  # discovery-oriented, configurable
 GROWTH_FACTOR = 2
 CANDIDATE_BATCH_SIZE = 100_000
-DEFAULT_WORKERS = min(16, max(1, (os.cpu_count() or 2) - 1))
-D_BLOCK_SIZE = 4096  # maximum integer width of a prime work unit
+DEFAULT_WORKERS = min(31, max(1, (os.cpu_count() or 2) - 1))
+D_BLOCK_SIZE = 65536  # maximum integer width of a prime work unit
 TARGET_BATCH_SIZE = 8
 COMPILED_D_LIMIT = 10**15
 DIRECT_CUBE_LIMIT = 2_000_000
 MAX_SHORT_PROGRESSION = 2048
 COMPILED_Z_LIMIT = 10**15
 COMPILED_N_LIMIT = 10**12
-CHECKPOINT_INTERVAL = 20  # completed blocks
+CHECKPOINT_INTERVAL = 10_000  # completed blocks
+CHECKPOINT_SECONDS = 10
 PROGRESS_INTERVAL = 30  # seconds between console updates
-DEFAULT_DIRECTORY = Path(__file__).resolve().parent
+DEFAULT_DIRECTORY = Path(__file__).resolve().parent / "data"
 # =================================================
 
 QR64 = np.array([any(i*i % 64 == j for i in range(64)) for j in range(64)])
@@ -491,16 +491,6 @@ def duration(seconds):
     return (f'{days}d ' if days else '') + f'{hours:02d}:{minutes:02d}:{seconds:02d}'
 
 
-def remaining_stage_work(state,unresolved,D,Z):
-    # Prime-index slots, not counts of primes/moduli or predicted runtime.
-    total=0
-    for n in unresolved:
-        r=state['numbers'][str(n)]
-        if r['a']<D: total+=max(0,D-r.get('pa',0))
-        if r['z']<Z and r['b']<r['d']: total+=max(0,r['d']-r.get('pb',0))
-    return total
-
-
 def report_coverage(D, Z, N, label):
     if D < 1 or Z < 0:
         log('COVERAGE', f'{label}: No common completed search rectangle yet.')
@@ -679,7 +669,18 @@ def worker_batch(jobs):
         active={i:(job,is_int64_safe(job[0],b,zmax),floor_cube_root(job[0]))
                 for i,job in enumerate(group)}
         completed={}
-        primes=chain((1,) if pa==1 else (),primes_in(pa,pb))
+        primes=tuple(chain((1,) if pa==1 else (),primes_in(pa,pb)))
+        # Whole target/prime block crosses the Python/native boundary once.
+        for i,(job,fast,cube_root) in list(active.items()):
+            n=job[0]
+            if not native.supported(n,a,b,zmin,zmax): continue
+            xyz,complete,_=native.search(n,a,b,zmin,zmax,cube_root,LOCAL_MASKS[n%27],three_mask(n),primes,STOP,
+                lambda d,roots: search_modulus(n,d,zmin,zmax,roots,fast,cube_root))
+            if xyz is not None:
+                x,y,z=xyz;d=abs(x+y)
+                if sum(t**3 for t in xyz)!=n or not a<=d<=b or not zmin<=abs(z)<=zmax or not admissible(n,d,z):
+                    raise ArithmeticError(f'Invalid native result: {n}, {xyz}')
+            completed[i]=(job,xyz,complete);del active[i]
         for p in primes:
             if not active or STOP.is_set(): break
             for i,(job,fast,cube_root) in list(active.items()):
@@ -709,8 +710,8 @@ def load_state(path, csv_ok):
     if path.exists():
         try:
             state = json.loads(path.read_text(encoding='utf-8'))
-            if state['version'] not in (2,3) or not isinstance(state['numbers'], dict):
-                raise ValueError('Only version 2 and 3 checkpoints are supported')
+            if state.get('version') != 3 or not isinstance(state['numbers'], dict):
+                raise ValueError('Version 3 checkpoint required. Upgrade older data with V6 first; do not delete the checkpoint.')
             for k in ('last', 'target'):
                 t = state[k]
                 if t is not None and (len(t) != 2 or not all(type(v) is int for v in t) or t[0]<1 or t[1]<0):
@@ -726,20 +727,13 @@ def load_state(path, csv_ok):
                         raise ValueError('Invalid stage state')
                 elif a>state['target'][0] or z>state['target'][1]:
                     raise ValueError('Invalid stage state')
-                if state['version']==3:
-                    for phase,limit in (('pa',state['target'][0] if state['target'] else 0),('pb',d if state['target'] else 0)):
-                        cursor=r.get(phase,0)
-                        if type(cursor) is not int or not 0<=cursor<=limit:
-                            raise ValueError('Invalid prime cursor')
-            if state['version']==2:
-                # Freeze old d-prefix markers. Prime cursors begin at zero:
-                # enumerate only the exact complement of those old prefixes.
-                for r in state['numbers'].values():
-                    r.pop('pa',None);r.pop('pb',None)
-                state['version']=3
+                for phase,limit in (('pa',state['target'][0] if state['target'] else 0),('pb',d if state['target'] else 0)):
+                    cursor=r.get(phase,0)
+                    if type(cursor) is not int or not 0<=cursor<=limit:
+                        raise ValueError('Invalid prime cursor')
             return state
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
-            raise ValueError(f'Cannot read {path}. Keep a backup; delete the file only if you intend to repeat the computations.') from e
+            raise ValueError(f'Cannot read {path}: {e}. Restore a valid version 3 checkpoint; do not delete it.') from e
     return state
 
 
@@ -749,25 +743,16 @@ def choose_target(state, args):
     max_d = max((r['d'] for r in state['numbers'].values()), default=0)
     max_z = max((r['z'] for r in state['numbers'].values()), default=-1)
     last = state['last']
-    if last is None:
-        d,z = max(args.d_max,max_d), max(args.z_max,max_z)
-    else:
-        d = max(args.d_max,max_d,last[0]*args.growth)
-        z = max(args.z_max,max_z,max(1,last[1])*args.z_growth)
+    d = max(args.d_max, max_d, last[0]*args.growth if last else 0)
     if args.d_limit is not None:
         d = min(d, args.d_limit)
-    if getattr(args, 'stage_policy', 'fixed') == 'ratio':
-        ratio = getattr(args, 'z_over_d', DEFAULT_Z_OVER_D)
-        z = max(args.z_max, max_z, last[1] if last else 0,
-                (d*ratio.numerator + ratio.denominator-1)//ratio.denominator)
+    ratio = args.z_over_d
+    z = max(args.z_max, max_z, last[1] if last else 0,
+            (d*ratio.numerator + ratio.denominator-1)//ratio.denominator)
     if args.z_limit is not None:
         z = min(z, args.z_limit)
     if d < max_d or z < max_z:
         raise ValueError('The limit is smaller than the saved search region. Use a separate directory or increase the limit.')
-    if getattr(args, 'stage_policy', 'fixed') == 'coverage':
-        # Preserve the fixed stage's complete-height guarantee for every positive n.
-        # N=1 gives a conservative upper envelope for the reported bounds.
-        z = max(max_z, min(z, args.z_max), coverage_bounds(d, z, 1)[0])
     return [d,z]
 
 
@@ -779,7 +764,7 @@ def stage_complete(r,D,Z):
 def prime_blocks(first,last,block):
     # Small primes own more composite moduli. Shorter units reduce imbalance.
     while first<=last:
-        width=min(block,max(128,first*4096//max(1,last)))
+        width=min(block,max(128,first*block//max(1,last)))
         right=min(last,first+width-1)
         yield first,right
         first=right+1
@@ -803,20 +788,29 @@ def jobs_for_stage(state,unresolved,D,Z,block):
 
 
 def main(args):
-    # Explicit legacy Z-growth still selects fixed expansion unless a policy
-    # is named. The new ratio policy controls Z from D, not from Z growth.
-    if args.stage_policy is None:
-        args.stage_policy = 'fixed' if args.z_growth is not None else 'ratio'
-    if args.stage_policy == 'ratio' and args.z_growth is not None:
-        raise ValueError('Use --stage-policy fixed or coverage with --z-growth.')
+    # Hold a POSIX advisory lock for the entire run. Older versions did not
+    # acquire it, so stop those explicitly before upgrading.
+    folder = args.directory.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    if os.name == 'posix':
+        import fcntl
+        with (folder / '.search.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as e:
+                raise RuntimeError(f'Another V6.1 search is using {folder}. Stop it first.') from e
+            run_search(args)
+    else:
+        run_search(args)
+
+
+def run_search(args):
     if args.z_max is None:
-        args.z_max = 0 if args.stage_policy == 'ratio' else Z_MAX
+        args.z_max = 0
     if args.z_over_d <= 0:
         raise ValueError('--z-over-d must be positive.')
-    if args.z_growth is None:
-        args.z_growth = args.growth
     if not (1<=args.n_min<=args.n_max and args.d_max>=1 and args.z_max>=0
-            and args.growth>=1 and args.z_growth>=1 and args.workers>=1 and args.block>=1
+            and args.growth>=1 and args.workers>=1 and args.block>=1
             and args.checkpoint_blocks>=1 and args.target_batch>=1
             and (args.stages is None or args.stages>=1)
             and (args.d_limit is None or args.d_limit>=1)
@@ -830,7 +824,6 @@ def main(args):
     missing_path = folder/'unresolved.txt'
     solutions,csv_ok = load_csv(csv_path)
     state = load_state(state_path, csv_ok)
-    migrating = state_path.exists() and json.loads(state_path.read_text(encoding='utf-8'))['version']==2
     targets = {n for n in range(args.n_min,args.n_max+1) if n%9 not in (4,5)}
     seed_solutions = {}
     for path in args.known_solutions:
@@ -842,12 +835,6 @@ def main(args):
     # Solved integers no longer require search state.
     if state['target'] is not None and state.get('scope') != [args.n_min,args.n_max]:
         raise ValueError('The active stage has a different range of n. Complete it using the previous range or use a separate directory.')
-    if migrating:
-        backup=Path(tempfile.mkdtemp(prefix='v2-backup-',dir=folder))
-        shutil.copy2(state_path,backup/state_path.name)
-        shutil.copy2(csv_path,backup/csv_path.name)
-        if missing_path.exists(): shutil.copy2(missing_path,backup/missing_path.name)
-        log('MIGRATE', f'Preserved version 2 checkpoint and CSV in {backup}; migrating only unsearched strips.')
     for n in solutions:
         state['numbers'].pop(str(n),None)
     for n in unresolved:
@@ -857,20 +844,57 @@ def main(args):
     stages = 0
     blocks = 0
     excluded = args.n_max - args.n_min + 1 - len(targets)
-    log('START', 'Sums of three cubes — V5 largest-prime-factor enumeration')
+    log('START', 'Sums of three cubes — V6.1 native largest-prime-factor enumeration')
     log('CONFIG', f'Targets: {args.n_min:,} to {args.n_max:,} | '
         f'Admissible: {len(targets):,} | Excluded (mod 9): {excluded:,}')
-    log('CONFIG', f'Workers: {workers} | Expansion: {args.stage_policy} | ' +
-        (f'D growth: {args.growth}x | Target Z/D: {float(args.z_over_d):.6g} | Data: {folder}'
-         if args.stage_policy == 'ratio' else
-         f'Growth D/Z: {args.growth}x/{args.z_growth}x | Data: {folder}'))
+    log('ENGINE', 'Native C++ enabled (bounded; exact fallback)' if native.LIB is not None else 'Python/Numba fallback; native library not loaded')
+    log('CONFIG', f'Workers: {workers} | D growth: {args.growth}x | Z/D: {float(args.z_over_d):.6g} | '
+        f'Block: {args.block:,} | Checkpoint: {args.checkpoint_blocks:,} blocks/{CHECKPOINT_SECONDS}s | Data: {folder}')
     if state['last'] is not None:
         log('RESUME', f'Last completed stage: D={state["last"][0]:,}, Z={state["last"][1]:,}')
-    def totals():
+    stage_start = None
+    stage_elapsed_base = 0.0
+
+    def prepare_stage_metadata(resuming):
+        """Persist stage accounting without altering version-3 search cursors."""
+        nonlocal stage_start, stage_elapsed_base
+        D, Z = state['target']
+        meta = state.get('stage_stats')
+        if not (isinstance(meta, dict) and meta.get('target') == [D,Z]
+                and meta.get('scope') == state['scope']):
+            meta = {'target': [D,Z], 'scope': state['scope'],
+                    'cohort': sorted(unresolved),
+                    'total_slots': sum(total_slots(state['numbers'][str(n)],D,Z) for n in unresolved),
+                    'elapsed_seconds': 0.0, 'partial_history': bool(resuming)}
+            state['stage_stats'] = meta
+        if (not isinstance(meta.get('cohort'), list) or not unresolved.issubset(set(meta['cohort']))
+                or type(meta.get('total_slots')) is not int or meta['total_slots'] < 0
+                or not isinstance(meta.get('elapsed_seconds'), (int,float))
+                or not math.isfinite(meta['elapsed_seconds']) or meta['elapsed_seconds'] < 0
+                or type(meta.get('partial_history')) is not bool):
+            raise ValueError('Invalid V6.1 stage statistics in checkpoint. Restore a backup.')
+        stage_elapsed_base = float(meta['elapsed_seconds'])
+        stage_start = time.perf_counter()
+
+    def stage_elapsed():
+        return stage_elapsed_base + (time.perf_counter()-stage_start if stage_start is not None else 0)
+
+    def totals(include_stage=False):
         solved = len(targets) - len(unresolved)
-        percent = 100 * solved / len(targets) if targets else 100
-        return (f'Solved: {solved:,}/{len(targets):,} ({percent:.2f}%) | '
-                f'Unresolved: {len(unresolved):,} | Found this run: {new_solutions:,}')
+        text = f'Solved: {solved:,}/{len(targets):,} ({len(unresolved):,} left)'
+        if include_stage and state.get('stage_stats') is not None:
+            meta = state['stage_stats']
+            found = len(set(meta['cohort'])-unresolved)
+            mark = '*' if meta['partial_history'] else ''
+            return f'{text} | Found this run/stage: {new_solutions:,}/{found:,}{mark}'
+        return f'{text} | Found this run: {new_solutions:,}'
+
+    if state['target'] is not None:
+        prepare_stage_metadata(True)
+        if state['stage_stats']['partial_history']:
+            log('INFO', 'Stage history before V6.1 is unavailable; * marks stage finds/time since adoption.')
+    else:
+        state.pop('stage_stats', None)
     log('STATUS', totals())
     report_common_coverage(state, unresolved, 'START')
     if csv_ok:
@@ -904,7 +928,7 @@ def main(args):
             state['numbers'].pop(str(n),None)
             new_solutions+=1
             log('SOLUTION', f'[{origin}] {n} = ({xyz[0]})^3 + ({xyz[1]})^3 + ({xyz[2]})^3 | '
-                f'Height: {max(map(abs, xyz)):,} | {totals()}')
+                f'Height: {max(map(abs, xyz)):,} | {totals(True)}')
             if propagate:
                 scale_from(n,xyz)
 
@@ -918,6 +942,8 @@ def main(args):
 
         def checkpoint():
             # Persist the CSV before the state so a crash cannot skip a result.
+            if state.get('stage_stats') is not None and stage_start is not None:
+                state['stage_stats']['elapsed_seconds'] = stage_elapsed()
             f.flush()
             os.fsync(f.fileno())
             if not write_atomic(state_path,json.dumps(state,separators=(',',':'))):
@@ -925,11 +951,11 @@ def main(args):
             if not write_atomic(missing_path,''.join(f'{n}\n' for n in sorted(unresolved))):
                 raise OSError(f'Unable to save unresolved list: {missing_path}')
 
-        def progress(D, Z, stage_start, message='Searching'):
-            remaining = remaining_stage_work(state, unresolved, D, Z)
-            log('PROGRESS', f'{message} | D={D:,}, Z={Z:,} | {totals()} | '
-                f'Prime-index slots remaining: {remaining:,} | '
-                f'Stage elapsed: {duration(time.perf_counter()-stage_start)} | '
+        def progress(D, Z, meter, message='Searching'):
+            mark = '*' if state['stage_stats']['partial_history'] else ''
+            log('PROGRESS', f'{message} | D={D:,}, Z={Z:,} | {totals(True)} | '
+                f'Stage progress: {meter.text(state,unresolved,D,Z)} | '
+                f'Stage elapsed: {duration(stage_elapsed())}{mark} | '
                 f'Run elapsed: {duration(time.perf_counter()-start)}')
 
         reason = 'All admissible targets solved' if not unresolved else 'Stage limit reached'
@@ -961,6 +987,7 @@ def main(args):
                         break
                     state['scope']=[args.n_min,args.n_max]
                     state['target']=target
+                    prepare_stage_metadata(False)
                     checkpoint()
                 D,Z=state['target']
                 # Resuming the previous stage takes precedence over new limits.
@@ -969,13 +996,12 @@ def main(args):
                     reason = 'Saved active stage exceeds configured limits'
                     log('STOP', reason + '. Increase the limits to resume.')
                     break
-                stage_start=time.perf_counter()
                 action = 'Resuming' if resuming else 'Starting'
-                log('STAGE', f'{action} search: D={D:,}, Z={Z:,} | {totals()}')
-                arithmetic = ('compiled int64' if is_int64_safe(args.n_max, D, Z)
-                              else 'compiled modular screening + exact integers as needed')
-                log('STAGE', f'Arithmetic: {arithmetic}')
-                progress(D, Z, stage_start, 'Stage ready')
+                log('STAGE', f'{action}: D={D:,}, Z={Z:,} | {totals(True)}')
+                meter = StageProgress(state, unresolved, D, Z, state['stage_stats']['total_slots'])
+                if meter.index_only:
+                    log('INFO', 'Progress uses approximate prime-index weighting at these bounds; not a runtime estimate.')
+                progress(D, Z, meter, 'Ready')
                 for n in sorted(unresolved):
                     z=exact_cube_root(n,Z)
                     if z is not None:
@@ -1010,10 +1036,10 @@ def main(args):
                             if pending[0].done():
                                 results = pending[0].result()
                             else:
-                                if time.monotonic()-last_save >= 10:
+                                if time.monotonic()-last_save >= CHECKPOINT_SECONDS:
                                     checkpoint()
                                     last_save=time.monotonic()
-                                progress(D, Z, stage_start, 'Waiting for next ordered block')
+                                progress(D, Z, meter, 'Waiting')
                                 last_report=time.monotonic()
                                 continue
                         pending.popleft()
@@ -1031,11 +1057,11 @@ def main(args):
                                         raise RuntimeError(f'Checkpoint gap: n={n}, region={phase}, prime index={a}')
                                     r[cursor]=b
                             blocks+=1
-                            if blocks%args.checkpoint_blocks==0 or time.monotonic()-last_save>=10:
+                            if blocks%args.checkpoint_blocks==0 or time.monotonic()-last_save>=CHECKPOINT_SECONDS:
                                 checkpoint()
                                 last_save=time.monotonic()
                         if time.monotonic()-last_report >= PROGRESS_INTERVAL:
-                            progress(D, Z, stage_start)
+                            progress(D, Z, meter)
                             last_report=time.monotonic()
                         batch=next_batch()
                         if batch:
@@ -1054,13 +1080,18 @@ def main(args):
                         # (with the same range of n), this branch is never needed.
                         r.update(a=r['d'],b=0)
                     r.pop('pa',None);r.pop('pb',None)
+                final_totals = totals(True)
+                sec = stage_elapsed()
+                mark = '*' if state['stage_stats']['partial_history'] else ''
                 state['last']=[D,Z]
                 state['target']=None
                 state['scope']=None
+                state.pop('stage_stats',None)
+                stage_start=None
                 stages+=1
                 checkpoint()
-                sec=time.perf_counter()-stage_start
-                log('COMPLETED', f'D={D:,}, Z={Z:,} | {totals()} | Stage elapsed: {duration(sec)} | Run elapsed: {duration(time.perf_counter()-start)}')
+                log('COMPLETED', f'D={D:,}, Z={Z:,} | {final_totals} | Stage progress: 100.00% | '
+                    f'Stage elapsed: {duration(sec)}{mark} | Run elapsed: {duration(time.perf_counter()-start)}')
                 report_common_coverage(state,unresolved,'COMPLETED STAGE')
         except KeyboardInterrupt:
             reason = 'Interrupted by user'
@@ -1084,28 +1115,31 @@ def main(args):
 
 def cli():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--version', action='version', version='Sums of Three Cubes V6.1')
     p.add_argument('--n-min',type=int,default=N_MIN)
     p.add_argument('--n-max',type=int,default=N_MAX)
     p.add_argument('--d-max',type=int,default=D_MAX,help='Initial/minimum stage D')
     p.add_argument('--z-max',type=int,default=None,help='Initial/minimum stage Z (ratio-derived by default)')
     p.add_argument('--growth',type=int,default=GROWTH_FACTOR,help='D growth factor (>=1)')
-    p.add_argument('--z-growth',type=int,default=None,help='Z growth factor; defaults to the D growth factor')
     p.add_argument('--stages',type=int,default=None,help='Number of stages in this run; unlimited by default')
     p.add_argument('--d-limit',type=int,default=None,help='Hard limit on D')
     p.add_argument('--z-limit',type=int,default=None,help='Hard limit on Z')
-    p.add_argument('--workers',type=int,default=DEFAULT_WORKERS)
-    p.add_argument('--block',type=int,default=D_BLOCK_SIZE,help='Maximum width of largest-prime-factor work units')
+    p.add_argument('--workers',type=int,default=DEFAULT_WORKERS,help='Worker processes (default: CPUs minus one, capped at 31)')
+    p.add_argument('--block','--blocks',type=int,default=D_BLOCK_SIZE,help='Maximum width of largest-prime-factor work units (default 65536)')
     p.add_argument('--target-batch', type=int, default=TARGET_BATCH_SIZE,
                    help='Maximum targets grouped per task (default: 8)')
-    p.add_argument('--stage-policy', choices=('ratio','fixed','coverage'), default=None,
-                   help='Ratio (default), fixed growth, or coverage-preserving reduction')
     p.add_argument('--z-over-d', type=Fraction, default=DEFAULT_Z_OVER_D,
-                   help='Ratio-policy Z/D (default 24; accepts decimal or fraction)')
-    p.add_argument('--checkpoint-blocks',type=int,default=CHECKPOINT_INTERVAL)
-    p.add_argument('--directory',type=Path,default=DEFAULT_DIRECTORY)
+                   help='Target Z/D (default 5.5; accepts decimal or fraction)')
+    p.add_argument('--checkpoint-blocks', '--checkpoints-blocks', type=int, default=CHECKPOINT_INTERVAL,
+                   help='Maximum completed blocks between checkpoints (default 10000; also time-triggered)')
+    p.add_argument('--directory',type=Path,default=DEFAULT_DIRECTORY,help='Data directory (default: data/ beside script)')
     p.add_argument('--known-solutions',type=Path,action='append',default=[],
                    help='Verified seed CSV (n,x,y,z); repeatable, optional')
-    main(p.parse_args())
+    args = p.parse_args()
+    # Fail closed if a default-path change could accidentally start a new search.
+    if args.directory == DEFAULT_DIRECTORY and not (DEFAULT_DIRECTORY/'progress_bs_auto.json').exists() and (DEFAULT_DIRECTORY.parent/'progress_bs_auto.json').exists():
+        p.error('Checkpoint found beside script. Specify --directory explicitly or move the stopped data together into data/.')
+    main(args)
 
 
 if __name__=='__main__':
