@@ -1,7 +1,8 @@
 // Native largest-prime-factor engine. GNU/Clang C++17, exact bounded arithmetic.
 // Python retains scheduling, checkpointing, final verification, reciprocity
 // and arbitrary-precision fallback. Native arithmetic is bounded explicitly.
-// At |z| <= 1e12, 4*|n-z^3| < 4.1e36 < 2^127; d <= 1e10.
+// At |z| <= 1e12, 4*|n-z^3| < 4.1e36 < 2^127; d <= 1e12.
+// Prime powers used by root lifting are also <= 1e12.
 // Root products and CRT intermediates fit unsigned 128 bits. The reconstructed
 // components fit signed 64 bits, and the square-root approximation is corrected
 // by exact integer comparisons before accepting a candidate.
@@ -17,8 +18,11 @@
 #include <stdexcept>
 using U=uint64_t; using I=int64_t; using W=__int128_t; using UW=__uint128_t;
 using Roots=std::vector<U>;
-constexpr U LIMIT=1000000000000ULL, L=3ULL*64*63*65*11*17*19*23*31;
-constexpr U COFACTOR=100000;
+constexpr U D_LIMIT=1000000000000ULL, Z_LIMIT=1000000000000ULL,
+            N_LIMIT=1000000000000ULL, L=3ULL*64*63*65*11*17*19*23*31;
+constexpr U COFACTOR=100000, ROOT_CACHE_LIMIT=100000;
+static_assert(COFACTOR*COFACTOR <= D_LIMIT, "cofactor bound");
+static_assert(L <= UINT64_MAX/100000, "dense Horner products fit uint64_t");
 static U mod(W x,U q){ W r=x%q; return U(r<0?r+q:r); }
 static U mul(U a,U b,U q){return q<=UINT32_MAX ? a*b%q : U(UW(a)*b%q);}
 // Binary modular exponentiation with a 64-bit fast path for small moduli.
@@ -53,16 +57,30 @@ struct Row{U m,largest;Roots roots;};
 struct Table{U n,limit;std::vector<Row> rows;};
 static std::list<Table> tables; // process-local LRU, same memory bound as V5
 static std::vector<U> small;
-static void init_primes(){if(!small.empty())return;std::vector<bool> a(100001,true);for(U p=2;p<=100000;++p)if(a[p]){small.push_back(p);if(p*p<=100000)for(U k=p*p;k<=100000;k+=p)a[k]=false;}}
+static U small_limit=0;
+// Exact floor square root: floating point is only a starting approximation.
+static U isqrt(U x){U t=U(std::sqrt((long double)x));while(UW(t)*t>x)--t;while(UW(t+1)*(t+1)<=x)++t;return t;}
+// All non-largest prime factors of d <= hi are <= floor(sqrt(hi)).
+// Keep the full cofactor table domain available even for small hi. Grow
+// geometrically and retain the sieve per process; never truncate on a smaller job.
+static void init_primes(U hi){
+ U need=std::max(COFACTOR,isqrt(hi));if(need<=small_limit)return;
+ U bound=std::max(COFACTOR,small_limit),maximum=isqrt(D_LIMIT);
+ while(bound<need)bound=std::min(maximum,bound*2);
+ std::vector<bool> sieve(bound+1,true);sieve[0]=sieve[1]=false;
+ for(U p=2;p<=bound/p;++p)if(sieve[p])for(U k=p*p;k<=bound;k+=p)sieve[k]=false;
+ std::vector<U> primes;for(U p=2;p<=bound;++p)if(sieve[p])primes.push_back(p);
+ small.swap(primes);small_limit=bound;
+}
 using Callback=int(*)(U,U,const U*,U); // d, number of roots, roots, reason: 0 dense; 1 poll
 struct Engine{
  U n,lo,hi,zmin,zmax,mask;I cr;const uint8_t* three;Callback cb; I* answer;U visited=0,positions=0,ticks=0;
  std::unordered_map<U,Roots> cache; bool enumerate_only=false;
  bool allowed(U d){return (mask>>(d%27))&1;}
- Roots roots(U p,U q){if(q>100000)return roots_for(n,p,q);auto it=cache.find(q);if(it!=cache.end())return it->second;auto r=roots_for(n,p,q);cache.emplace(q,r);return r;}
+ Roots roots(U p,U q){if(q>ROOT_CACHE_LIMIT)return roots_for(n,p,q);auto it=cache.find(q);if(it!=cache.end())return it->second;auto r=roots_for(n,p,q);cache.emplace(q,r);return r;}
  // Recursion uses strictly descending prime factors: no duplicated modulus.
  template<class F> int products(U limit,size_t idx,U m,const Roots&r,U largest,F& f){int rc=f(m,r,largest);if(rc)return rc;U maxp=limit/m;idx=std::min(idx,size_t(std::upper_bound(small.begin(),small.end(),maxp)-small.begin()));while(idx){U p=small[--idx];for(U q=p;q<=maxp;){Roots t=roots(p,q);if(t.empty())break;Roots rr=combine(m,r,q,t);rc=products(limit,idx,m*q,rr,largest==1?p:largest,f);if(rc)return rc;if(q>maxp/p)break;q*=p;}}return 0;}
- const std::vector<Row>& table(U limit){for(auto it=tables.begin();it!=tables.end();++it)if(it->n==n&&it->limit==limit){tables.splice(tables.begin(),tables,it);return tables.front().rows;}Table t{n,limit,{}};auto collect=[&](U m,const Roots&r,U p){t.rows.push_back({m,p,r});return 0;};products(limit,small.size(),1,Roots{0},1,collect);std::sort(t.rows.begin(),t.rows.end(),[](auto&a,auto&b){return a.m<b.m;});tables.push_front(std::move(t));if(tables.size()>32)tables.pop_back();return tables.front().rows;}
+ const std::vector<Row>& table(U limit){for(auto it=tables.begin();it!=tables.end();++it)if(it->n==n&&it->limit==limit){tables.splice(tables.begin(),tables,it);return tables.front().rows;}Table t{n,limit,{}};auto collect=[&](U m,const Roots&r,U p){t.rows.push_back({m,p,r});return 0;};products(limit,std::upper_bound(small.begin(),small.end(),limit)-small.begin(),1,Roots{0},1,collect);std::sort(t.rows.begin(),t.rows.end(),[](auto&a,auto&b){return a.m<b.m;});tables.push_front(std::move(t));if(tables.size()>32)tables.pop_back();return tables.front().rows;}
  static bool qr(U q,U p){static const auto masks=[](){std::array<U,66> a{};for(U m:{64,9,5,7,11,13,17,19,23,31})for(U x=0;x<m;++x)a[m]|=U(1)<<(x*x%m);return a;}();return (masks[p]>>(q%p))&1;}
  bool exact(U d,I z){
   W A=W(n)-cube(z),aabs=A<0?-A:A,V=4*(aabs/d)-W(d)*d;
@@ -115,18 +133,18 @@ struct Engine{
    for(U q=p;q<=hi;){Roots t=roots(p,q);if(t.empty())break;U cap=hi/q,lim=1;while(lim<cap)lim*=2;lim=std::min(lim,COFACTOR);const auto& rows=table(lim);auto it=std::lower_bound(rows.begin(),rows.end(),(lo+q-1)/q,[](auto&a,U m){return a.m<m;});for(;it!=rows.end()&&it->m<=cap;++it){U d=it->m*q;if(it->largest<p&&allowed(d)){int rc=screen(d,combine(it->m,it->roots,q,t));if(rc)return rc;}}if(q>hi/p)break;q*=p;}return 0;
   }
   size_t idx=std::upper_bound(small.begin(),small.end(),std::min(p-1,hi/p))-small.begin();
-  // Native caller bounds hi <= 1e10: min(p-1,hi/p) <= 100000.
+  // init_primes(hi) guarantees min(p-1,hi/p) is within the prime table.
   for(U q=p;q<=hi;){Roots t=roots(p,q);if(t.empty())break;auto test=[&](U d,const Roots&r,U){return d>=lo&&allowed(d)?screen(d,r):0;};int rc=products(hi,idx,q,t,p,test);if(rc)return rc;if(q>hi/p)break;q*=p;}return 0;
  }
 };
-extern "C" int cubes_native_abi(){return 1;}
+extern "C" int cubes_native_abi(){return 2;}
 extern "C" int cubes_native(U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,I* answer,U* stats){
- if(!n||n>LIMIT||!lo||lo>hi||hi>10000000000ULL||zmin>zmax||zmax>LIMIT)return -1;
- try{init_primes();Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer};int rc=0;for(U i=0;i<count;++i){if((i&63)==0&&cb(0,0,nullptr,1)){rc=2;break;}rc=e.prime(primes[i]);if(rc)break;}stats[0]=e.visited;stats[1]=e.positions;return rc;}catch(...){return -2;}
+ if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT||zmin>zmax||zmax>Z_LIMIT)return -1;
+ try{init_primes(hi);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer};int rc=0;for(U i=0;i<count;++i){if((i&63)==0&&cb(0,0,nullptr,1)){rc=2;break;}rc=e.prime(primes[i]);if(rc)break;}stats[0]=e.visited;stats[1]=e.positions;return rc;}catch(...){return -2;}
 }
 extern "C" int cubes_roots(U n,U p,U q,U* out,U cap){try{auto r=roots_for(n,p,q);if(r.size()>cap)return -1;std::copy(r.begin(),r.end(),out);return int(r.size());}catch(...){return -2;}}
 
 extern "C" int cubes_enumerate(U n,U lo,U hi,U mask,const U* primes,U count,Callback cb){
- if(!n||n>LIMIT||!lo||lo>hi||hi>10000000000ULL)return -1;
- try{init_primes();Engine e{n,lo,hi,0,0,mask,0,nullptr,cb,nullptr};e.enumerate_only=true;for(U i=0;i<count;++i){int rc=e.prime(primes[i]);if(rc)return rc;}return 0;}catch(...){return -2;}
+ if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT)return -1;
+ try{init_primes(hi);Engine e{n,lo,hi,0,0,mask,0,nullptr,cb,nullptr};e.enumerate_only=true;for(U i=0;i<count;++i){int rc=e.prime(primes[i]);if(rc)return rc;}return 0;}catch(...){return -2;}
 }

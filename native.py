@@ -6,18 +6,34 @@ import numpy as np
 
 U=C.c_uint64; I=C.c_int64; UP=C.POINTER(U); IP=C.POINTER(I)
 CALLBACK=C.CFUNCTYPE(C.c_int,U,U,UP,U)
+D_LIMIT=10**12
+Z_LIMIT=10**12
+N_LIMIT=10**12
 LIB=None
 path=Path(__file__).with_name('libcubes_native.so')
 if os.environ.get('CUBES_DISABLE_NATIVE')!='1' and path.exists():
     LIB=C.CDLL(str(path))
-    if not hasattr(LIB,'cubes_native_abi') or LIB.cubes_native_abi()!=1:
+    if not hasattr(LIB,'cubes_native_abi') or LIB.cubes_native_abi()!=2:
         raise RuntimeError('Native library ABI mismatch; rebuild with python build_native.py')
     LIB.cubes_native.argtypes=[U,U,U,U,U,I,U,C.POINTER(C.c_uint8),UP,U,CALLBACK,IP,UP]
     LIB.cubes_native.restype=C.c_int
     LIB.cubes_roots.argtypes=[U,U,U,UP,U];LIB.cubes_roots.restype=C.c_int
 
+def unsupported_reason(n,lo,hi,zmin,zmax):
+    """Use the same eligibility check for stage reporting and worker dispatch."""
+    if LIB is None:
+        return 'library unavailable or disabled'
+    if not 1<=n<=N_LIMIT:
+        return 'n outside native bounds'
+    if not 1<=lo<=hi<=D_LIMIT:
+        return 'D outside native bounds'
+    if not 0<=zmin<=zmax<=Z_LIMIT:
+        return 'Z outside native bounds'
+    return None
+
+
 def supported(n,lo,hi,zmin,zmax):
-    return LIB is not None and 1<=n<=10**12 and 1<=lo<=hi<=10**10 and 0<=zmin<=zmax<=10**12
+    return unsupported_reason(n,lo,hi,zmin,zmax) is None
 
 def search(n,lo,hi,zmin,zmax,cr,mask,three,primes,stop,dense):
     """Returns (solution, complete, counters). Raises on native/callback failure."""

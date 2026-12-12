@@ -15,7 +15,7 @@ import multiprocessing as mp
 import os
 import signal
 import time
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -770,15 +770,42 @@ def prime_blocks(first,last,block):
         first=right+1
 
 
+def stage_ranges(snapshot,D,Z,phase):
+    """The remaining prime-cursor and rectangle bounds, shared with reporting."""
+    if phase=='a':
+        ranges={n:(r.get('pa',0)+1,D,r['a']+1,D,0,Z) for n,r in snapshot.items()}
+    else:
+        ranges={n:(r.get('pb',0)+1,r['d'],r['b']+1,r['d'],r['z']+1,Z)
+                for n,r in snapshot.items() if r['z']<Z}
+    return {n:t for n,t in ranges.items() if t[0]<=t[1] and t[2]<=t[3] and t[4]<=t[5]}
+
+
+def report_stage_engines(state,unresolved,D,Z):
+    snapshot={n:state['numbers'][str(n)] for n in sorted(unresolved)}
+    parts=[]
+    for phase in ('a','b'):
+        ranges=stage_ranges(snapshot,D,Z,phase)
+        reasons=Counter(native.unsupported_reason(n,dl,dh,zmin,zmax)
+                        for n,(_,_,dl,dh,zmin,zmax) in ranges.items())
+        if not reasons:
+            description='no remaining work'
+        else:
+            count=reasons.pop(None,0)
+            modes=[]
+            if count:
+                modes.append(f'C++ ({count:,})')
+            if reasons:
+                detail=', '.join(f'{reason}: {count:,}' for reason,count in sorted(reasons.items()))
+                modes.append(f'Python/Numba ({detail})')
+            description=' + '.join(modes)
+        parts.append(f'Region {phase.upper()}: {description}')
+    log('ENGINE', ' | '.join(parts) + ' | Counts are targets, not tasks')
+
+
 def jobs_for_stage(state,unresolved,D,Z,block):
     snapshot={n:dict(state['numbers'][str(n)]) for n in sorted(unresolved)}
     for phase in ('a','b'):
-        if phase=='a':
-            ranges={n:(r.get('pa',0)+1,D,r['a']+1,D,0,Z) for n,r in snapshot.items()}
-        else:
-            ranges={n:(r.get('pb',0)+1,r['d'],r['b']+1,r['d'],r['z']+1,Z)
-                    for n,r in snapshot.items() if r['z']<Z}
-        ranges={n:t for n,t in ranges.items() if t[0]<=t[1] and t[2]<=t[3] and t[4]<=t[5]}
+        ranges=stage_ranges(snapshot,D,Z,phase)
         if not ranges: continue
         for left,right in prime_blocks(min(t[0] for t in ranges.values()),max(t[1] for t in ranges.values()),block):
             for n,(a,b,dl,dh,zmin,zmax) in ranges.items():
@@ -798,7 +825,7 @@ def main(args):
             try:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as e:
-                raise RuntimeError(f'Another V6.1 search is using {folder}. Stop it first.') from e
+                raise RuntimeError(f'Another search is using {folder}. Stop it first.') from e
             run_search(args)
     else:
         run_search(args)
@@ -844,10 +871,11 @@ def run_search(args):
     stages = 0
     blocks = 0
     excluded = args.n_max - args.n_min + 1 - len(targets)
-    log('START', 'Sums of three cubes — V6.1 native largest-prime-factor enumeration')
+    log('START', 'Sums of three cubes — V6.2 native largest-prime-factor enumeration')
     log('CONFIG', f'Targets: {args.n_min:,} to {args.n_max:,} | '
         f'Admissible: {len(targets):,} | Excluded (mod 9): {excluded:,}')
-    log('ENGINE', 'Native C++ enabled (bounded; exact fallback)' if native.LIB is not None else 'Python/Numba fallback; native library not loaded')
+    log('ENGINE', f'Native C++ loaded | Limits: D={native.D_LIMIT:,}, Z={native.Z_LIMIT:,}, n={native.N_LIMIT:,}'
+        if native.LIB is not None else 'Python/Numba fallback; native library unavailable or disabled')
     log('CONFIG', f'Workers: {workers} | D growth: {args.growth}x | Z/D: {float(args.z_over_d):.6g} | '
         f'Block: {args.block:,} | Checkpoint: {args.checkpoint_blocks:,} blocks/{CHECKPOINT_SECONDS}s | Data: {folder}')
     if state['last'] is not None:
@@ -872,7 +900,7 @@ def run_search(args):
                 or not isinstance(meta.get('elapsed_seconds'), (int,float))
                 or not math.isfinite(meta['elapsed_seconds']) or meta['elapsed_seconds'] < 0
                 or type(meta.get('partial_history')) is not bool):
-            raise ValueError('Invalid V6.1 stage statistics in checkpoint. Restore a backup.')
+            raise ValueError('Invalid stage statistics in checkpoint. Restore a backup.')
         stage_elapsed_base = float(meta['elapsed_seconds'])
         stage_start = time.perf_counter()
 
@@ -892,7 +920,7 @@ def run_search(args):
     if state['target'] is not None:
         prepare_stage_metadata(True)
         if state['stage_stats']['partial_history']:
-            log('INFO', 'Stage history before V6.1 is unavailable; * marks stage finds/time since adoption.')
+            log('INFO', 'Earlier stage history is unavailable; * marks stage finds/time since accounting began.')
     else:
         state.pop('stage_stats', None)
     log('STATUS', totals())
@@ -1006,6 +1034,7 @@ def run_search(args):
                     z=exact_cube_root(n,Z)
                     if z is not None:
                         add_solution(n,(0,0,z))
+                report_stage_engines(state,unresolved,D,Z)
                 it=iter(jobs_for_stage(state,unresolved,D,Z,args.block))
                 batch_size = min(args.target_batch, max(1, (len(unresolved)+workers-1)//workers))
                 def next_batch():
@@ -1115,7 +1144,7 @@ def run_search(args):
 
 def cli():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--version', action='version', version='Sums of Three Cubes V6.1')
+    p.add_argument('--version', action='version', version='Sums of Three Cubes V6.2')
     p.add_argument('--n-min',type=int,default=N_MIN)
     p.add_argument('--n-max',type=int,default=N_MAX)
     p.add_argument('--d-max',type=int,default=D_MAX,help='Initial/minimum stage D')
