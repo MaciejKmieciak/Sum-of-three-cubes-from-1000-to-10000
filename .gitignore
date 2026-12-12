@@ -6,6 +6,3 @@ __pycache__/
 *.so
 *.so.tmp
 data/
-*.log
-*.zip
-*.tar.gz

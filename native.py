@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import numpy as np
 
-U=C.c_uint64; I=C.c_int64; UP=C.POINTER(U); IP=C.POINTER(I)
+U=C.c_uint64; I=C.c_int64; UP=C.POINTER(U); IP=C.POINTER(I); STOP_PTR=C.POINTER(C.c_uint32)
 CALLBACK=C.CFUNCTYPE(C.c_int,U,U,UP,U)
 D_LIMIT=10**12
 Z_LIMIT=10**12
@@ -13,11 +13,36 @@ LIB=None
 path=Path(__file__).with_name('libcubes_native.so')
 if os.environ.get('CUBES_DISABLE_NATIVE')!='1' and path.exists():
     LIB=C.CDLL(str(path))
-    if not hasattr(LIB,'cubes_native_abi') or LIB.cubes_native_abi()!=2:
+    if not hasattr(LIB,'cubes_native_abi') or LIB.cubes_native_abi()!=3:
         raise RuntimeError('Native library ABI mismatch; rebuild with python build_native.py')
-    LIB.cubes_native.argtypes=[U,U,U,U,U,I,U,C.POINTER(C.c_uint8),UP,U,CALLBACK,IP,UP]
+    LIB.cubes_native.argtypes=[U,U,U,U,U,I,U,C.POINTER(C.c_uint8),UP,U,CALLBACK,IP,UP,STOP_PTR]
     LIB.cubes_native.restype=C.c_int
+    LIB.cubes_stop_get.argtypes=[STOP_PTR]; LIB.cubes_stop_get.restype=C.c_int
+    LIB.cubes_stop_set.argtypes=[STOP_PTR]; LIB.cubes_stop_set.restype=None
     LIB.cubes_roots.argtypes=[U,U,U,UP,U];LIB.cubes_roots.restype=C.c_int
+
+class StopFlag:
+    """One-way cancellation token; native workers read the same atomic word.
+
+    RawValue is only the shared allocation, not the synchronization mechanism.
+    All accesses after construction are through the native atomic functions.
+    Without a loaded native library the exact fallback uses an ordinary Event.
+    """
+    def __init__(self, ctx):
+        self.word = ctx.RawValue(C.c_uint32, 0) if LIB is not None else None
+        self.event = ctx.Event() if self.word is None else None
+
+    def is_set(self):
+        if self.word is None:
+            return self.event.is_set()
+        return bool(LIB.cubes_stop_get(C.byref(self.word)))
+
+    def set(self):
+        if self.word is None:
+            self.event.set()
+        else:
+            LIB.cubes_stop_set(C.byref(self.word))
+
 
 def unsupported_reason(n,lo,hi,zmin,zmax):
     """Use the same eligibility check for stage reporting and worker dispatch."""
@@ -45,13 +70,13 @@ def search(n,lo,hi,zmin,zmax,cr,mask,three,primes,stop,dense):
         nonlocal result,error
         try:
             if stop.is_set():return 2
-            if reason:return 0
+            if reason:raise RuntimeError(f"Unexpected native callback: {reason}")
             result=dense(int(d),tuple(roots[i] for i in range(count)))
             if stop.is_set():return 2
             return int(result is not None)
         except BaseException as e:
             error=e;return 3
-    rc=LIB.cubes_native(n,lo,hi,zmin,zmax,cr,mask,arr.ctypes.data_as(C.POINTER(C.c_uint8)),pp.ctypes.data_as(UP),len(pp),cb,answer,stats)
+    rc=LIB.cubes_native(n,lo,hi,zmin,zmax,cr,mask,arr.ctypes.data_as(C.POINTER(C.c_uint8)),pp.ctypes.data_as(UP),len(pp),cb,answer,stats,C.byref(stop.word))
     if error is not None:raise error
     if rc not in (0,1,2):raise RuntimeError(f'Native search failed: {rc}')
     if rc==1 and result is None:result=tuple(answer)

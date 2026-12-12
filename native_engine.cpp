@@ -72,14 +72,22 @@ static void init_primes(U hi){
  std::vector<U> primes;for(U p=2;p<=bound;++p)if(sieve[p])primes.push_back(p);
  small.swap(primes);small_limit=bound;
 }
-using Callback=int(*)(U,U,const U*,U); // d, number of roots, roots, reason: 0 dense; 1 poll
+// Shared, naturally aligned uint32_t in multiprocessing shared memory.
+// GCC/Clang lock-free atomics operate on the shared mapping across processes.
+static_assert(__atomic_always_lock_free(sizeof(uint32_t), nullptr), "32-bit atomics must be lock-free");
+static bool stopped(const uint32_t* flag){return flag && __atomic_load_n(flag,__ATOMIC_ACQUIRE)!=0;}
+extern "C" int cubes_stop_get(const uint32_t* flag){return stopped(flag);}
+extern "C" void cubes_stop_set(uint32_t* flag){__atomic_store_n(flag,1U,__ATOMIC_RELEASE);}
+struct Cancelled{};
+using Callback=int(*)(U,U,const U*,U); // reason: 0 exact Python fallback; 3 enumeration
 struct Engine{
- U n,lo,hi,zmin,zmax,mask;I cr;const uint8_t* three;Callback cb; I* answer;U visited=0,positions=0,ticks=0;
+ U n,lo,hi,zmin,zmax,mask;I cr;const uint8_t* three;Callback cb; I* answer;const uint32_t* stop=nullptr;U visited=0,positions=0,ticks=0;
+ bool cancelled() const {return stopped(stop);}
  std::unordered_map<U,Roots> cache; bool enumerate_only=false;
  bool allowed(U d){return (mask>>(d%27))&1;}
  Roots roots(U p,U q){if(q>ROOT_CACHE_LIMIT)return roots_for(n,p,q);auto it=cache.find(q);if(it!=cache.end())return it->second;auto r=roots_for(n,p,q);cache.emplace(q,r);return r;}
  // Recursion uses strictly descending prime factors: no duplicated modulus.
- template<class F> int products(U limit,size_t idx,U m,const Roots&r,U largest,F& f){int rc=f(m,r,largest);if(rc)return rc;U maxp=limit/m;idx=std::min(idx,size_t(std::upper_bound(small.begin(),small.end(),maxp)-small.begin()));while(idx){U p=small[--idx];for(U q=p;q<=maxp;){Roots t=roots(p,q);if(t.empty())break;Roots rr=combine(m,r,q,t);rc=products(limit,idx,m*q,rr,largest==1?p:largest,f);if(rc)return rc;if(q>maxp/p)break;q*=p;}}return 0;}
+ template<class F> int products(U limit,size_t idx,U m,const Roots&r,U largest,F& f){if((++ticks&4095)==0&&cancelled())throw Cancelled{};int rc=f(m,r,largest);if(rc)return rc;U maxp=limit/m;idx=std::min(idx,size_t(std::upper_bound(small.begin(),small.end(),maxp)-small.begin()));while(idx){U p=small[--idx];for(U q=p;q<=maxp;){Roots t=roots(p,q);if(t.empty())break;Roots rr=combine(m,r,q,t);rc=products(limit,idx,m*q,rr,largest==1?p:largest,f);if(rc)return rc;if(q>maxp/p)break;q*=p;}}return 0;}
  const std::vector<Row>& table(U limit){for(auto it=tables.begin();it!=tables.end();++it)if(it->n==n&&it->limit==limit){tables.splice(tables.begin(),tables,it);return tables.front().rows;}Table t{n,limit,{}};auto collect=[&](U m,const Roots&r,U p){t.rows.push_back({m,p,r});return 0;};products(limit,std::upper_bound(small.begin(),small.end(),limit)-small.begin(),1,Roots{0},1,collect);std::sort(t.rows.begin(),t.rows.end(),[](auto&a,auto&b){return a.m<b.m;});tables.push_front(std::move(t));if(tables.size()>32)tables.pop_back();return tables.front().rows;}
  static bool qr(U q,U p){static const auto masks=[](){std::array<U,66> a{};for(U m:{64,9,5,7,11,13,17,19,23,31})for(U x=0;x<m;++x)a[m]|=U(1)<<(x*x%m);return a;}();return (masks[p]>>(q%p))&1;}
  bool exact(U d,I z){
@@ -109,14 +117,14 @@ struct Engine{
    for(I sign:{I(1),I(-1)}){I lo=sign==1?a:std::max(a,cr+1),hi2=sign==1?std::min(b,cr):b;if(lo>hi2)continue;I first=lo+I(mod(W(root)-lo,d));if(first>hi2)continue;
     U stride=restricted&&d%3?81:1;
     for(U k=0;k<stride;++k){I z=first+I(k*d);if(z>hi2)break;if(stride==81&&!row[mod(z,81)])continue;
-     U step=d*stride;for(;z<=hi2;){if(cb(0,0,nullptr,1))return 2;U count=std::min(U(100000),U(hi2-z)/step+1);int rc=dense_batch(d,z,stride,sign,count);if(rc)return rc;z+=I(step*count);}
+     U step=d*stride;for(;z<=hi2;){if(cancelled())return 2;U count=std::min(U(100000),U(hi2-z)/step+1);int rc=dense_batch(d,z,stride,sign,count);if(rc)return rc;z+=I(step*count);}
     }
    }
   }return 0;
  }
  // Short progressions use finite differences of the exact quotient.
  int screen(U d,const Roots&r){
-  ++visited;if(enumerate_only)return cb(d,r.size(),r.data(),3);if((++ticks&4095)==0&&cb(0,0,nullptr,1))return 2;
+  ++visited;if(enumerate_only)return cb(d,r.size(),r.data(),3);if(cancelled())return 2;
   U cap=2*((zmax-zmin)/d+1)+2;if(cap>2048||r.size()>100000/cap)return dense(d,r);
   U d2=mod(W(d)*d,L),delta3=mod(-6*W(d)*d,L); W exactd2=W(d)*d;
   for(U root:r)for(int j=0;j<(zmin?2:1);++j){I a=j?I(zmin):-I(zmax),b=j?I(zmax):zmin?-I(zmin):I(zmax);I z=a+I(mod(W(root)-a,d));if(z>b)continue;
@@ -137,10 +145,12 @@ struct Engine{
   for(U q=p;q<=hi;){Roots t=roots(p,q);if(t.empty())break;auto test=[&](U d,const Roots&r,U){return d>=lo&&allowed(d)?screen(d,r):0;};int rc=products(hi,idx,q,t,p,test);if(rc)return rc;if(q>hi/p)break;q*=p;}return 0;
  }
 };
-extern "C" int cubes_native_abi(){return 2;}
-extern "C" int cubes_native(U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,I* answer,U* stats){
+extern "C" int cubes_native_abi(){return 3;}
+extern "C" int cubes_native(U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,I* answer,U* stats,const uint32_t* stop){
  if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT||zmin>zmax||zmax>Z_LIMIT)return -1;
- try{init_primes(hi);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer};int rc=0;for(U i=0;i<count;++i){if((i&63)==0&&cb(0,0,nullptr,1)){rc=2;break;}rc=e.prime(primes[i]);if(rc)break;}stats[0]=e.visited;stats[1]=e.positions;return rc;}catch(...){return -2;}
+ try{if(stopped(stop))return 2;init_primes(hi);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer,stop};int rc=0;
+  try{for(U i=0;i<count;++i){if(e.cancelled()){rc=2;break;}rc=e.prime(primes[i]);if(rc)break;}}catch(const Cancelled&){rc=2;}
+  stats[0]=e.visited;stats[1]=e.positions;return rc;}catch(...){return -2;}
 }
 extern "C" int cubes_roots(U n,U p,U q,U* out,U cap){try{auto r=roots_for(n,p,q);if(r.size()>cap)return -1;std::copy(r.begin(),r.end(),out);return int(r.size());}catch(...){return -2;}}
 
