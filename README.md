@@ -1,8 +1,8 @@
-# Sums of Three Cubes — V6.3
+# Sums of Three Cubes — V7
 
 Find integer representations `x^3 + y^3 + z^3 = n` using largest-prime-factor enumeration, CRT, native C++ screening and exact Python verification. The default targets are the 7,000 admissible integers from 1001 to 10000 (excluding residues 4 and 5 modulo 9).
 
-## Upgrade from V6, V6.1 or V6.2
+## Upgrade from V6 through V6.3
 
 Stop the current search with Ctrl+C and wait for it to finish saving. Back up the results:
 
@@ -12,17 +12,17 @@ zip ~/cubes-results.zip solutions.csv progress_bs_auto.json unresolved.txt
 realpath ~/cubes-results.zip
 ```
 
-Upload `sums_of_three_cubes_cloud_v6_3.zip` into your home directory using browser SSH. Install and rebuild:
+Upload `sums_of_three_cubes_cloud_v7.zip` into your home directory using browser SSH. Install and rebuild:
 
 ```bash
 cd ~/cubes
-unzip -o ~/sums_of_three_cubes_cloud_v6_3.zip -d ~/cubes
+unzip -o ~/sums_of_three_cubes_cloud_v7.zip -d ~/cubes
 source .venv/bin/activate
 python build_native.py
 python main_bs_auto_hybrid.py --version
 ```
 
-V6.3 requires native ABI 3. Rebuild the library even if V6.2 was already compiled. The archive contains no data directory or compiled library. It does not contain `known_bases.csv`; retain the seed file from your existing installation. No checkpoint conversion is required for version 3 checkpoints. Do not delete, reset, or alter saved cursors. Older checkpoint formats must first be upgraded using V6.
+V7 requires native ABI 4. Rebuild the library even if V6.3 was already compiled. The archive contains no data directory or compiled library. It does not contain `known_bases.csv`; retain the seed file from your existing installation. No checkpoint conversion is required for version 3 checkpoints. Do not delete, reset, or alter saved cursors. Older checkpoint formats must first be upgraded using V6.
 
 ## Fresh installation on Linux
 
@@ -32,7 +32,7 @@ Install prerequisites (Debian/Ubuntu):
 sudo apt update
 sudo apt install -y python3 python3-venv g++ zip unzip tmux
 mkdir -p ~/cubes
-unzip ~/sums_of_three_cubes_cloud_v6_3.zip -d ~/cubes
+unzip ~/sums_of_three_cubes_cloud_v7.zip -d ~/cubes
 cd ~/cubes
 python3 -m venv .venv
 source .venv/bin/activate
@@ -76,7 +76,7 @@ Checkpoints are also time-triggered (10-second threshold when the coordinator ca
 
 ## Native limits and coverage
 
-V6.3 supports the native C++ engine when D, Z and n are each at most 1,000,000,000,000. Its process-local prime table grows geometrically as needed to cover at least the exact floor square root of D (between 100,000 and 1,000,000); the cofactor table and root-cache cutoffs remain 100,000. Arithmetic remains bounded 128-bit, with exact Python verification. Outside these bounds the Python/Numba fallback remains available. The stage ENGINE line reports the selected engine for the remaining targets in each region and any fallback reason; native work may still call exact Python fallback routines for specific progressions.
+V7 supports the native C++ engine when D, Z and n are each at most 1,000,000,000,000. Its process-local prime table grows geometrically as needed to cover at least the exact floor square root of D (between 100,000 and 1,000,000); the cofactor table and root-cache cutoffs remain 100,000. Arithmetic remains bounded 128-bit, with exact Python verification. Outside these bounds the Python/Numba fallback remains available. The stage ENGINE line reports the selected engine for the remaining targets in each region and any fallback reason.
 
 D bounds `d = abs(x+y)` and Z bounds `abs(z)`. A new stage searches the new-D strip (Region A) and the expanded-Z strip (Region B). Both preserve previously completed rectangles and prime-factor cursors. Z does not decrease between stages. Guaranteed complete height is approximately `min(Z, 4.8473221*D)` at large bounds; it is not the maximum possible component height. A first-found solution is not necessarily minimal.
 
@@ -84,13 +84,13 @@ The progress percentage estimates completed or retired modulus/target work, not 
 
 ## Scheduling and cancellation
 
-V6.3 uses a process-shared, lock-free 32-bit atomic stop word. Native workers poll it directly in C++; only exact Python fallback work still crosses the native callback boundary. The build requires GCC/Clang lock-free 32-bit atomics (supported by the intended Linux x86-64 environment). Without a native library, the Python fallback uses a multiprocessing Event.
+V7 uses a process-shared, lock-free 32-bit atomic stop word. Native workers poll it directly in C++. Native dense screening handles the 81-adic restrictions without Python callbacks. The build requires GCC/Clang lock-free 32-bit atomics (supported by the intended Linux x86-64 environment). Without a native library, the Python fallback uses a multiprocessing Event.
 
-The scheduler learns separate block widths for Regions A and B from actual worker wall times. The 250 ms target is a heuristic, not a deadline. Up to four tasks per worker may be outstanding; the lookahead window is capped at 32 tasks per worker. Results are collected as they finish. Only contiguous completed prime intervals for each target/region advance the persisted cursor. Uncommitted completed work is held in memory and may be repeated after an interruption. This does not change checkpoint schema 3. A single unusually expensive prime class can still cause imbalance, especially when the lookahead limit is reached.
+The scheduler learns separate block widths for Regions A and B from actual worker wall times. The 250 ms target is a heuristic, not a deadline. Up to four tasks per worker may be outstanding. Each target and strip independently limits uncommitted lookahead to 32 intervals. Small prime classes use single-target tasks; narrow small-prime intervals extend to the next prime if needed. Prime-free tasks do not influence timing adaptation. Results are collected as they finish. Only contiguous completed prime intervals for each target/region advance the persisted cursor. Uncommitted completed work is held in memory and may be repeated after an interruption. This does not change checkpoint schema 3. A single unusually expensive prime class can still cause imbalance, particularly if most remaining targets are blocked; individual prime classes are not subdivided.
 
 The progress line includes completed tasks per second, recent median task duration, current proposed prime-block width (A/B if both have started), outstanding queue size and completed intervals behind gaps. These are diagnostics, not runtime estimates. The default task size and maximum width are initial tuning values; leave them unchanged for the first production run. If needed, adjust `--task-ms` or `--block` when restarting, without changing saved coverage. The 10-second checkpoint threshold is serviced even when no task finishes. To diagnose CPU utilization, use the independent profiling package's `watch_load.py` with the current coordinator PID; do not run CPU-intensive benchmarks simultaneously with production.
 
-The arithmetic/search bounds, exact filters and coverage guarantee are unchanged. V6.3 does not subdivide a single prime class or optimize modular arithmetic, CRT or the dense wheel itself.
+The arithmetic/search bounds, exact filters and coverage guarantee are unchanged. V7 uses Montgomery exponentiation for odd moduli, smaller-factor CRT composition, a two-tier discriminant screen, residue-mask checks in dense wheels, and 262,144-integer prime sieve segments. The first-tier filter is exact modulo 60,480; all surviving candidates undergo the remaining necessary quadratic-residue tests and exact reconstruction. No new heuristic pruning is used. The existing Z/D default remains 5.5; its optimal value at large D is not established by these changes.
 
 ## Data and backups
 

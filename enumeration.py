@@ -12,7 +12,7 @@ from numba import njit
 from sympy import primerange
 
 BASE_LIMIT = 1_000_000
-PRIME_SEGMENT = 32768
+PRIME_SEGMENT = 262144
 COFACTOR_LIMIT = 100_000
 
 @njit(cache=True, nogil=True)

@@ -32,7 +32,7 @@ from enumeration import Enumerator, primes_in, sieve_segment, base_primes
 from itertools import chain
 import native
 from stage_progress import StageProgress, total_slots
-from scheduler import AdaptiveBlocks, CompletionLedger, TaskWindow
+from scheduler import AdaptiveBlocks, CompletionLedger, StageDispatcher, TaskWindow
 
 # ================= CONFIGURATION =================
 N_MIN = 1001
@@ -663,7 +663,7 @@ def search_modulus(n, d, zmin, zmax, roots, use_fast_path, cube_root):
     return None
 
 
-def worker_batch(jobs):
+def worker_batch(jobs, timing_info=None):
     """Prime-major work units, restricted to each original unsearched strip."""
     results=[]
     if STOP.is_set(): return [(job,None,False) for job in jobs]
@@ -674,6 +674,8 @@ def worker_batch(jobs):
                 for i,job in enumerate(group)}
         completed={}
         primes=tuple(chain((1,) if pa==1 else (),primes_in(pa,pb)))
+        if timing_info is not None and primes:
+            timing_info[0] = True
         # Whole target/prime block crosses the Python/native boundary once.
         for i,(job,fast,cube_root) in list(active.items()):
             n=job[0]
@@ -703,8 +705,9 @@ def worker_batch(jobs):
 
 def timed_worker_batch(jobs):
     start = time.monotonic()
-    results = worker_batch(jobs)
-    return results, time.monotonic() - start
+    timing_info = [False]
+    results = worker_batch(jobs, timing_info)
+    return results, time.monotonic() - start, timing_info[0]
 
 
 def empty_record():
@@ -803,35 +806,10 @@ def report_stage_engines(state,unresolved,D,Z):
     log('ENGINE', ' | '.join(parts) + ' | Counts are targets, not tasks')
 
 
-def batches_for_stage(state, unresolved, D, Z, controller, batch_size):
-    """Disjoint integer prime intervals, generated lazily with feedback.
-
-    Frozen strip bounds/cursors remain authoritative throughout a stage.
-    Each task groups identical prime and rectangle bounds, sharing the sieve.
-    """
+def dispatcher_for_stage(state, unresolved, D, Z, controller, batch_size):
     snapshot = {n: dict(state['numbers'][str(n)]) for n in sorted(unresolved)}
-    for phase in ('a', 'b'):
-        ranges = stage_ranges(snapshot, D, Z, phase)
-        if not ranges:
-            continue
-        left = min(t[0] for t in ranges.values())
-        while unresolved:
-            active = {n: t for n, t in ranges.items() if n in unresolved and t[1] >= left}
-            if not active:
-                break
-            left = max(left, min(t[0] for t in active.values()))
-            right = min(max(t[1] for t in active.values()), left + controller.width(phase, left) - 1)
-            groups = defaultdict(list)
-            for n, (a,b,dl,dh,zmin,zmax) in active.items():
-                lo, hi = max(a,left), min(b,right)
-                if lo <= hi:
-                    groups[(phase,lo,hi,dl,dh,zmin,zmax)].append(n)
-            for bounds, ns in groups.items():
-                for i in range(0, len(ns), batch_size):
-                    batch = tuple((n,*bounds) for n in ns[i:i+batch_size] if n in unresolved)
-                    if batch:
-                        yield batch
-            left = right + 1
+    ranges = {phase: stage_ranges(snapshot, D, Z, phase) for phase in ('a', 'b')}
+    return StageDispatcher(state, unresolved, ranges, controller, batch_size, base_primes(1_000_000))
 
 
 def main(args):
@@ -891,7 +869,7 @@ def run_search(args):
     stages = 0
     blocks = 0
     excluded = args.n_max - args.n_min + 1 - len(targets)
-    log('START', 'Sums of three cubes — V6.3 native largest-prime-factor enumeration')
+    log('START', 'Sums of three cubes — V7 native largest-prime-factor enumeration')
     log('CONFIG', f'Targets: {args.n_min:,} to {args.n_max:,} | '
         f'Admissible: {len(targets):,} | Excluded (mod 9): {excluded:,}')
     log('ENGINE', f'Native C++ loaded (atomic stop) | Limits: D={native.D_LIMIT:,}, Z={native.Z_LIMIT:,}, n={native.N_LIMIT:,}'
@@ -1059,8 +1037,8 @@ def run_search(args):
                 ledger = CompletionLedger()
                 window = TaskWindow(workers)
                 batch_size = min(args.target_batch, max(1, (len(unresolved)+workers-1)//workers))
-                it = iter(batches_for_stage(state, unresolved, D, Z, controller, batch_size))
-                first = next(it, None)
+                dispatcher = dispatcher_for_stage(state, unresolved, D, Z, controller, batch_size)
+                first = dispatcher.take()
                 if first:
                     if pool is None:
                         log('WORKERS', 'Preparing Numba kernels and starting worker processes (first launch may take longer).')
@@ -1083,9 +1061,9 @@ def run_search(args):
                         # Refill immediately, but bound how far work may run
                         # beyond an unfinished earlier task.
                         while not exhausted and window.can_submit(len(pending)):
-                            batch = next(it,None)
+                            batch = dispatcher.take()
                             if batch is None:
-                                exhausted = True
+                                exhausted = dispatcher.exhausted
                                 break
                             submit(batch)
                         if not pending:
@@ -1095,7 +1073,7 @@ def run_search(args):
                         done,_ = wait(pending,timeout=1,return_when=FIRST_COMPLETED)
                         for future in sorted(done,key=lambda f: pending[f][0]):
                             seq,batch = pending[future]
-                            results,elapsed = future.result()
+                            results,elapsed,nonempty = future.result()
                             if tuple(job for job,_,_ in results) != batch:
                                 raise RuntimeError('Worker result does not match submitted jobs')
                             if any(not complete for _,_,complete in results):
@@ -1111,8 +1089,9 @@ def run_search(args):
                                 blocks += 1
                             phase = batch[0][1]
                             width = max(job[3]-job[2]+1 for job in batch)
-                            controller.observe(phase,width,elapsed)
-                            window.complete(seq,elapsed)
+                            if nonempty:
+                                controller.observe(phase,width,elapsed)
+                            window.complete(seq,elapsed,nonempty)
                             del pending[future]
                         now = time.monotonic()
                         if blocks-saved_blocks >= args.checkpoint_blocks or now-last_save >= CHECKPOINT_SECONDS:
@@ -1179,7 +1158,7 @@ def run_search(args):
 
 def cli():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--version', action='version', version='Sums of Three Cubes V6.3')
+    p.add_argument('--version', action='version', version='Sums of Three Cubes V7')
     p.add_argument('--n-min',type=int,default=N_MIN)
     p.add_argument('--n-max',type=int,default=N_MAX)
     p.add_argument('--d-max',type=int,default=D_MAX,help='Initial/minimum stage D')

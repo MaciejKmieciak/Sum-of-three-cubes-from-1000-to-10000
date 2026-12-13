@@ -25,9 +25,22 @@ static_assert(COFACTOR*COFACTOR <= D_LIMIT, "cofactor bound");
 static_assert(L <= UINT64_MAX/100000, "dense Horner products fit uint64_t");
 static U mod(W x,U q){ W r=x%q; return U(r<0?r+q:r); }
 static U mul(U a,U b,U q){return q<=UINT32_MAX ? a*b%q : U(UW(a)*b%q);}
-// Binary modular exponentiation with a 64-bit fast path for small moduli.
-static U power(U a,U e,U q){ U r=1%q; while(e){if(e&1)r=mul(r,a,q);e>>=1;if(e)a=mul(a,a,q);}return r; }
-static U inv(U a,U q){W x=0,y=1;U b=q;while(a){U t=b/a,c=b%a;b=a;a=c;W z=x-W(t)*y;x=y;y=z;}if(b!=1)throw std::runtime_error("inverse");return mod(x,q);}
+// Montgomery exponentiation for odd moduli. All native moduli are <= 1e12,
+// so t + low(t)*(-q^-1)*q fits unsigned 128 bits, without carry overflow.
+struct Montgomery {
+ U q, neg_inv, one;
+ explicit Montgomery(U m):q(m){U v=1;for(int i=0;i<6;++i)v*=2-q*v;neg_inv=0-v;one=U((UW(1)<<64)%q);}
+ U reduce(UW t) const {U r=U((t+UW(U(t)*neg_inv)*q)>>64);return r>=q?r-q:r;}
+ U encode(U a) const {return U(UW(a)*one%q);}
+ U product(U a,U b) const {return reduce(UW(a)*b);}
+};
+static U power(U a,U e,U q){
+ if(q>=64 && (q&1)){Montgomery m(q);U r=m.one;a=m.encode(a);while(e){if(e&1)r=m.product(r,a);e>>=1;if(e)a=m.product(a,a);}return m.reduce(r);}
+ U r=1%q;while(e){if(e&1)r=mul(r,a,q);e>>=1;if(e)a=mul(a,a,q);}return r;
+}
+// Extended Euclid coefficients and their updates are bounded by q <= 1e12.
+static U inv(U a,U q){I x=0,y=1;U b=q;while(a){U t=b/a,c=b%a;b=a;a=c;I z=x-I(t)*y;x=y;y=z;}if(b!=1)throw std::runtime_error("inverse");return U(x<0?x+I(q):x);}
+static U difference(U a,U b,U q){a%=q;b%=q;return a>=b?a-b:a+q-b;}
 static W cube(I x){return W(x)*x*x;}
 // Unit roots: inverse exponent, 3-adic lifting, or the 3-primary subgroup.
 static Roots unit(U a,U p,U q){
@@ -52,7 +65,14 @@ static Roots roots_raw(U a,U p,U q){
  Roots local=unit(a,p,reduced),r;for(U j=0;j<scale*scale;++j)for(U x:local)r.push_back(scale*(x+j*reduced));return r;
 }
 static Roots roots_for(U n,U p,U q){Roots r=roots_raw(n%q,p,q);if(p==3)r.erase(std::remove_if(r.begin(),r.end(),[&](U x){return mod(cube(x),3*q)!=n%(3*q);}),r.end());return r;}
-static Roots combine(U m,const Roots&r,U q,const Roots&t){if(m==1)return t;U v=inv(m%q,q);Roots out;out.reserve(r.size()*t.size());for(U a:r)for(U b:t)out.push_back(a+m*mul(mod(W(b)-a,q),v,q));return out;}
+// Compose modulo the smaller factor, reducing the cost of the inverse and
+// all modular products. Preserve the original root traversal order.
+static Roots combine(U m,const Roots&r,U q,const Roots&t){
+ if(m==1)return t;Roots out;out.reserve(r.size()*t.size());
+ if(m<q){U v=inv(q%m,m);for(U a:r)for(U b:t)out.push_back(b+q*mul(difference(a,b,m),v,m));}
+ else {U v=inv(m%q,q);for(U a:r)for(U b:t)out.push_back(a+m*mul(difference(b,a,q),v,q));}
+ return out;
+}
 struct Row{U m,largest;Roots roots;};
 struct Table{U n,limit;std::vector<Row> rows;};
 static std::list<Table> tables; // process-local LRU, same memory bound as V5
@@ -92,7 +112,7 @@ struct Engine{
  static bool qr(U q,U p){static const auto masks=[](){std::array<U,66> a{};for(U m:{64,9,5,7,11,13,17,19,23,31})for(U x=0;x<m;++x)a[m]|=U(1)<<(x*x%m);return a;}();return (masks[p]>>(q%p))&1;}
  bool exact(U d,I z){
   W A=W(n)-cube(z),aabs=A<0?-A:A,V=4*(aabs/d)-W(d)*d;
-  if(A&&aabs%d==0&&V>=0&&V%3==0){UW Q=V/3;U t=U(std::sqrt((long double)Q));while(UW(t)*t>Q)--t;while(UW(t+1)*(t+1)<=Q)++t;if(UW(t)*t==Q&&t%2==d%2){I s=A>0?I(d):-I(d);answer[0]=(s+I(t))/2;answer[1]=(s-I(t))/2;answer[2]=z;return true;}}return false;
+  if(A&&aabs%d==0&&V>=0&&V%3==0){UW Q=V/3;if(!qr(U(Q%64),64)||!qr(U(Q%9),9)||!qr(U(Q%5),5)||!qr(U(Q%7),7)||!qr(U(Q%11),11)||!qr(U(Q%13),13)||!qr(U(Q%17),17)||!qr(U(Q%19),19)||!qr(U(Q%23),23)||!qr(U(Q%31),31))return false;U t=U(std::sqrt((long double)Q));while(UW(t)*t>Q)--t;while(UW(t+1)*(t+1)<=Q)++t;if(UW(t)*t==Q&&t%2==d%2){I s=A>0?I(d):-I(d);answer[0]=(s+I(t))/2;answer[1]=(s-I(t))/2;answer[2]=z;return true;}}return false;
  }
  static bool passes(U v,U d){if(v%3)return false;U q=v/3;return q%4==d%2&&qr(q,64)&&qr(q,9)&&qr(q,5)&&qr(q,7)&&qr(q,11)&&qr(q,13)&&qr(q,17)&&qr(q,19)&&qr(q,23)&&qr(q,31);}
  // Restrict the quotient polynomial modulo coprime factors. The wheel
@@ -100,39 +120,51 @@ struct Engine{
  int dense_batch(U d,I z0,U stride,I sign,U count){
   U c0=mod(4*sign*((W(n)-cube(z0))/d)-W(d)*d,L),c1=mod(-12*W(sign)*z0*z0*stride,L),c2=mod(-12*W(sign)*z0*d*stride*stride,L),c3=mod(-4*W(sign)*d*d*stride*stride*stride,L);
   U step=d*stride;positions+=count;
-  if(count<2048){U v=c0,f=(c1+c2+c3)%L,g=(2*c2+6*c3)%L,h=6*c3%L;for(U k=0;k<count;++k){if(passes(v,d)&&exact(d,z0+I(k*step)))return 1;v+=f;if(v>=L)v-=L;f+=g;if(f>=L)f-=L;g+=h;if(g>=L)g-=L;}return 0;}
+  if(count<2048){U v=c0%M,f=(c1+c2+c3)%M,g=(2*c2+6*c3)%M,h=6*c3%M;const auto& filter=short_filter()[d%2];for(U k=0;k<count;++k){if(filter[v]&&exact(d,z0+I(k*step)))return 1;v+=f;if(v>=M)v-=M;f+=g;if(f>=M)f-=M;g+=h;if(g>=M)g-=M;}return 0;}
   constexpr U mods[]={64,27,5,7,11,13,17,19,23,31};constexpr U inverses[]={43,0,2,5,4,9,6,13,8,21};
   U allowed[10]={},sizes[10]={};bool usedmod[10]={};
   for(int i=0;i<10;++i){U m=mods[i],a=c0%m,b=c1%m,c=c2%m,e=c3%m;for(U k=0;k<m;++k){U v=(((e*k+c)*k+b)*k+a)%m,q=i==1?v/3:v*inverses[i]%m;if((i!=1||v%3==0)&&qr(q,i==1?9:m)&&(i!=0||q%4==d%2)){allowed[i]|=U(1)<<k;++sizes[i];}}if(!sizes[i])return 0;}
   std::array<U,8192> a,b;U* offsets=a.data(),*scratch=b.data();offsets[0]=0;U used=1,period=1;
   for(int t=0;t<10;++t){int best=-1;double score=0;for(int i=0;i<10;++i){U m=mods[i];if(usedmod[i]||sizes[i]==m||period*m>2000000||used*sizes[i]>8192)continue;double s=(double(count)/period)*(1-double(sizes[i])/m)/m;if(s>score&&s>=1){best=i;score=s;}}if(best<0)break;U m=mods[best],nu=0;for(U j=0;j<m;++j)for(U i=0;i<used;++i){U k=offsets[i]+j*period;if((allowed[best]>>(k%m))&1)scratch[nu++]=k;}std::swap(offsets,scratch);used=nu;period*=m;usedmod[best]=true;}
-  for(U i=0;i<used;++i)for(U k=offsets[i];k<count;k+=period){U v=((((c3*k+c2)%L*k+c1)%L*k+c0)%L);if(passes(v,d)&&exact(d,z0+I(k*step)))return 1;}
+  for(U i=0;i<used;++i)for(U k=offsets[i];k<count;k+=period){bool ok=true;for(int j=0;j<10;++j)if(!usedmod[j]&&sizes[j]!=mods[j]&&!(allowed[j]>>(k%mods[j])&1)){ok=false;break;}if(ok&&exact(d,z0+I(k*step)))return 1;}
   return 0;
  }
  // Split by sign of n-z^3, and when necessary by the 81-adic mask.
  int dense(U d,const Roots&r){
   const uint8_t* row=three+(d%81)*81;bool restricted=std::find(row,row+81,0)!=row+81;
-  if(restricted&&d%3==0)return cb(d,r.size(),r.data(),0);
+  if(restricted&&std::none_of(row,row+81,[](uint8_t v){return v!=0;}))return 0;
   for(U root:r)for(int j=0;j<(zmin?2:1);++j){I a=j?I(zmin):-I(zmax),b=j?I(zmax):zmin?-I(zmin):I(zmax);
    for(I sign:{I(1),I(-1)}){I lo=sign==1?a:std::max(a,cr+1),hi2=sign==1?std::min(b,cr):b;if(lo>hi2)continue;I first=lo+I(mod(W(root)-lo,d));if(first>hi2)continue;
-    U stride=restricted&&d%3?81:1;
-    for(U k=0;k<stride;++k){I z=first+I(k*d);if(z>hi2)break;if(stride==81&&!row[mod(z,81)])continue;
+    U stride=1;if(restricted){stride=81;U v=d;while(stride>1&&v%3==0){stride/=3;v/=3;}}
+    for(U k=0;k<stride;++k){I z=first+I(k*d);if(z>hi2)break;if(restricted&&!row[mod(z,81)])continue;
      U step=d*stride;for(;z<=hi2;){if(cancelled())return 2;U count=std::min(U(100000),U(hi2-z)/step+1);int rc=dense_batch(d,z,stride,sign,count);if(rc)return rc;z+=I(step*count);}
     }
    }
   }return 0;
  }
- // Short progressions use finite differences of the exact quotient.
+ // The first tier uses 3*64*9*5*7, rather than the full wheel modulus.
+ // Reduce d and z before calculating finite differences: all products fit U.
+ // Survivors undergo the remaining exact quadratic-residue tests in exact().
+ static constexpr U M=3*64*9*5*7;
+ static const std::array<std::array<uint8_t,M>,2>& short_filter(){
+  static const auto filters=[](){std::array<std::array<uint8_t,M>,2> f{};
+   for(U v=0;v<M;v+=3){U q=v/3; if(qr(q,64)&&qr(q,9)&&qr(q,5)&&qr(q,7))f[q%4][v]=1;}
+   return f;}();return filters;
+ }
  int screen(U d,const Roots&r){
   ++visited;if(enumerate_only)return cb(d,r.size(),r.data(),3);if(cancelled())return 2;
   U cap=2*((zmax-zmin)/d+1)+2;if(cap>2048||r.size()>100000/cap)return dense(d,r);
-  U d2=mod(W(d)*d,L),delta3=mod(-6*W(d)*d,L); W exactd2=W(d)*d;
-  for(U root:r)for(int j=0;j<(zmin?2:1);++j){I a=j?I(zmin):-I(zmax),b=j?I(zmax):zmin?-I(zmin):I(zmax);I z=a+I(mod(W(root)-a,d));if(z>b)continue;
-   U w=mod((W(n)-cube(z))/d,L),f=mod(-3*W(z)*z-3*W(z)*d-exactd2,L),g=mod(-6*W(z)*d-6*exactd2,L);
+  U dm=d%M,d2=dm*dm%M,delta3=(M-6*d2%M)%M;
+  U d81=d%81;const uint8_t* row=three+d81*81;
+  const auto& filter=short_filter()[d%2];
+  for(U root:r)for(int j=0;j<(zmin?2:1);++j){I a=j?I(zmin):-I(zmax),b=j?I(zmax):zmin?-I(zmin):I(zmax);
+   I z=a+I(difference(root,U((a%I(d)+I(d))%I(d)),d));if(z>b)continue;
+   U zm=U((z%I(M)+I(M))%I(M)),z81=U((z%81+81)%81);
+   U w=mod((W(n)-cube(z))/d,M),f=(M-(3*zm*zm+3*zm*dm+d2)%M)%M,g=(M-(6*zm*dm+6*d2)%M)%M;
    for(;z<=b;z+=I(d)){
     ++positions;
-    if(three[(d%81)*81+mod(z,81)]){I v=I(4*w)-I(d2);if(z>cr)v=-I(4*w)-I(d2);v%=I(L);if(v<0)v+=L;if(passes(v,d)&&exact(d,z))return 1;}
-    w+=f;if(w>=L)w-=L;f+=g;if(f>=L)f-=L;g+=delta3;if(g>=L)g-=L;
+    if(row[z81]){U v=(z>cr?5*M-4*w-d2: M+4*w-d2)%M;if(filter[v]&&exact(d,z))return 1;}
+    w+=f;if(w>=M)w-=M;f+=g;if(f>=M)f-=M;g+=delta3;if(g>=M)g-=M;z81+=d81;if(z81>=81)z81-=81;
    }
   }return 0;
  }
@@ -145,7 +177,7 @@ struct Engine{
   for(U q=p;q<=hi;){Roots t=roots(p,q);if(t.empty())break;auto test=[&](U d,const Roots&r,U){return d>=lo&&allowed(d)?screen(d,r):0;};int rc=products(hi,idx,q,t,p,test);if(rc)return rc;if(q>hi/p)break;q*=p;}return 0;
  }
 };
-extern "C" int cubes_native_abi(){return 3;}
+extern "C" int cubes_native_abi(){return 4;}
 extern "C" int cubes_native(U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,I* answer,U* stats,const uint32_t* stop){
  if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT||zmin>zmax||zmax>Z_LIMIT)return -1;
  try{if(stopped(stop))return 2;init_primes(hi);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer,stop};int rc=0;

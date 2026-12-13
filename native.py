@@ -13,7 +13,7 @@ LIB=None
 path=Path(__file__).with_name('libcubes_native.so')
 if os.environ.get('CUBES_DISABLE_NATIVE')!='1' and path.exists():
     LIB=C.CDLL(str(path))
-    if not hasattr(LIB,'cubes_native_abi') or LIB.cubes_native_abi()!=3:
+    if not hasattr(LIB,'cubes_native_abi') or LIB.cubes_native_abi()!=4:
         raise RuntimeError('Native library ABI mismatch; rebuild with python build_native.py')
     LIB.cubes_native.argtypes=[U,U,U,U,U,I,U,C.POINTER(C.c_uint8),UP,U,CALLBACK,IP,UP,STOP_PTR]
     LIB.cubes_native.restype=C.c_int
