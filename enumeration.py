@@ -10,6 +10,7 @@ from math import isqrt
 import numpy as np
 from numba import njit
 from sympy import primerange
+import native
 
 BASE_LIMIT = 1_000_000
 PRIME_SEGMENT = 262144
@@ -42,6 +43,8 @@ def base_bound(limit):
 
 @lru_cache(maxsize=16)
 def segment(lo, hi):
+    if native.LIB is not None and hi<=native.D_LIMIT:
+        return native.prime_segment(lo,hi)
     if isqrt(hi) <= BASE_LIMIT:
         return tuple(map(int,sieve_segment(lo,hi,base_primes(base_bound(isqrt(hi))))))
     # Arbitrary-size prime enumeration beyond the bounded segmented sieve.

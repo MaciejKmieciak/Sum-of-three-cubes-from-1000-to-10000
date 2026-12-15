@@ -1,5 +1,5 @@
 """Automatic search for sums of three cubes.
-Simplified Booker-Sutherland method, CRT, Numba, and multiprocessing.
+Canonical Booker-Sutherland method, CRT, Numba, and multiprocessing.
 Expands rectangles in d and |z| without rechecking completed regions.
 Saves version 3 state in progress_bs_auto.json.
 Arbitrary precision: compiled modular sieve and exact Python integer verification.
@@ -797,7 +797,12 @@ def report_stage_engines(state,unresolved,D,Z):
             count=reasons.pop(None,0)
             modes=[]
             if count:
-                modes.append(f'C++ ({count:,})')
+                eligible = sum(n <= 10000 and prime_data(n) is not None and native.supported(n,dl,dh,zmin,zmax)
+                               for n,(_,_,dl,dh,zmin,zmax) in ranges.items())
+                if eligible:
+                    modes.append(f'B&S C++ ({eligible:,})')
+                if count > eligible:
+                    modes.append(f'Generic C++ ({count-eligible:,})')
             if reasons:
                 detail=', '.join(f'{reason}: {count:,}' for reason,count in sorted(reasons.items()))
                 modes.append(f'Python/Numba ({detail})')
@@ -813,6 +818,19 @@ def dispatcher_for_stage(state, unresolved, D, Z, controller, batch_size):
 
 
 def main(args):
+    # Unique run-scoped directory: no stale or user-supplied prime table is trusted.
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='cubes-primes-') as tmp:
+        key='CUBES_INTERNAL_PRIME_TABLE'
+        previous=os.environ.get(key)
+        os.environ[key]=os.path.join(tmp,'primes.bin')
+        try: return locked_search(args)
+        finally:
+            if previous is None: os.environ.pop(key,None)
+            else: os.environ[key]=previous
+
+
+def locked_search(args):
     # Hold a POSIX advisory lock for the entire run. Older versions did not
     # acquire it, so stop those explicitly before upgrading.
     folder = args.directory.resolve()
@@ -869,10 +887,10 @@ def run_search(args):
     stages = 0
     blocks = 0
     excluded = args.n_max - args.n_min + 1 - len(targets)
-    log('START', 'Sums of three cubes — V7 native largest-prime-factor enumeration')
+    log('START', 'Sums of three cubes — V9 canonical Booker–Sutherland CPU search')
     log('CONFIG', f'Targets: {args.n_min:,} to {args.n_max:,} | '
         f'Admissible: {len(targets):,} | Excluded (mod 9): {excluded:,}')
-    log('ENGINE', f'Native C++ loaded (atomic stop) | Limits: D={native.D_LIMIT:,}, Z={native.Z_LIMIT:,}, n={native.N_LIMIT:,}'
+    log('ENGINE', f'Native C++ loaded (atomic stop, {"libprimesieve" if native.LIB.cubes_prime_backend() else "native sieve"}) | Limits: D={native.D_LIMIT:,}, Z={native.Z_LIMIT:,}, n={native.N_LIMIT:,}'
         if native.LIB is not None else 'Python/Numba fallback; native library unavailable or disabled')
     log('CONFIG', f'Workers: {workers} | D growth: {args.growth}x | Z/D: {float(args.z_over_d):.6g} | '
         f'Max block: {args.block:,} | Task target: {args.task_ms}ms | Checkpoint: {args.checkpoint_blocks:,} blocks/{CHECKPOINT_SECONDS}s | Data: {folder}')
@@ -1032,6 +1050,7 @@ def run_search(args):
                     z=exact_cube_root(n,Z)
                     if z is not None:
                         add_solution(n,(0,0,z))
+                native.prepare_prime_table(D)
                 report_stage_engines(state,unresolved,D,Z)
                 controller = AdaptiveBlocks(args.block, args.task_ms / 1000, workers)
                 ledger = CompletionLedger()
@@ -1158,7 +1177,7 @@ def run_search(args):
 
 def cli():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--version', action='version', version='Sums of Three Cubes V7')
+    p.add_argument('--version', action='version', version='Sums of Three Cubes V9')
     p.add_argument('--n-min',type=int,default=N_MIN)
     p.add_argument('--n-max',type=int,default=N_MAX)
     p.add_argument('--d-max',type=int,default=D_MAX,help='Initial/minimum stage D')

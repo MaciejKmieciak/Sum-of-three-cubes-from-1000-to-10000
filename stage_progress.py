@@ -16,7 +16,9 @@ from enumeration import base_primes
 
 SAMPLE_SIZE = 262_144
 WINDOW_SIZE = 1024
-MAX_SAMPLED_BOUND = 10**12
+MAX_SAMPLED_BOUND = 2**63-1
+SEGMENTED_SAMPLE_BOUND = 10**12
+LARGE_SAMPLE_SIZE = 256
 MAX_INTERVALS = 64
 
 
@@ -44,6 +46,22 @@ class FactorDistribution:
     def __init__(self, lo, hi):
         self.lo, self.hi = lo, hi
         self.size = hi - lo + 1
+        if hi > SEGMENTED_SAMPLE_BOUND:
+            # At large D, segment factorization would repeatedly traverse an enormous
+            # base table. Use independent stratified exact factorisations instead.
+            from sympy import factorint
+            count=min(self.size,LARGE_SAMPLE_SIZE)
+            self.exact=count==self.size
+            rng=Random((lo<<64)^hi)
+            values=[];weights=[]
+            for i in range(count):
+                a=lo+self.size*i//count;b=lo+self.size*(i+1)//count
+                v=rng.randrange(a,b)
+                values.append(max(factorint(v),default=1));weights.append(b-a)
+            order=np.argsort(np.asarray(values,dtype=np.int64))
+            self.values=np.asarray(values,dtype=np.int64)[order]
+            self.cumulative=None if self.exact else np.cumsum(np.asarray(weights,dtype=np.float64)[order])
+            return
         self.exact = self.size <= SAMPLE_SIZE
         primes = base_primes(isqrt(hi))
         if self.exact:
