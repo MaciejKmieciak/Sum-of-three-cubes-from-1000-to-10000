@@ -5,8 +5,8 @@
   const fmt=v=>String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statusLabels={solved:'Solved',open:'Unresolved',impossible:'Impossible'};
-  let status='all',highlight=null,matches=[],toastTimer;
-  const selectedRanges=new Set(['1-1000','1001-10000']);
+  let status='solved',highlight=null,matches=[],toastTimer;
+  const selectedRanges=new Set(['1001-10000']);
   $('snapshot').textContent=meta.snapshot;
   for (const k of Object.keys(statusLabels)){
     $(k+'-count').textContent=fmt(meta.counts[k]);
