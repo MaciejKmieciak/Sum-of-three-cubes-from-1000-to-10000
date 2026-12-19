@@ -87,7 +87,7 @@ tr:last-child td{border-bottom:0}tbody tr:nth-child(even){background:#f8f9f4}tbo
 .sort-control select{min-height:42px;max-width:100%;font-size:13px;font-weight:500;color:var(--ink)}
 .range-button:focus-visible,.sort-control select:focus-visible{outline:2px solid #5b937f;outline-offset:3px}
 table{min-width:840px}
-.note .note-source{display:inline-block;margin-right:8px}
+.note .note-source{display:inline;margin:0}
 .note .copy{display:inline-flex;align-items:center;gap:4px;margin:5px 0 0;padding:3px 7px;border:1px solid #dce1d7;background:var(--paper)}
 .note .copy:hover{background:var(--green-soft);border-color:#cddfd2}
 @media(max-width:730px){

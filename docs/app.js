@@ -5,8 +5,8 @@
   const fmt=v=>String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statusLabels={solved:'Solved',open:'Unresolved',impossible:'Impossible'};
-  let status='solved',highlight=null,matches=[],toastTimer;
-  const selectedRanges=new Set(['1001-10000']);
+  let status='all',highlight=null,matches=[],toastTimer;
+  const selectedRanges=new Set(['1-1000','1001-10000']);
   $('snapshot').textContent=meta.snapshot;
   for (const k of Object.keys(statusLabels)){
     $(k+'-count').textContent=fmt(meta.counts[k]);
@@ -21,9 +21,11 @@
   if(meta.last) $('checkpoint-copy').textContent='Last fully completed stage: D = '+fmt(meta.last[0])+', Z = '+fmt(meta.last[1])+'. Individually completed strips can give stronger row-level bounds.';
   const link=n=>'<a href="#n-'+n+'">'+fmt(n)+'</a>';
   const badge=r=>'<span class="status '+r.status+'"><span class="status-dot"></span>'+statusLabels[r.status]+'</span>';
+  const hiddenNoteSources=new Set(['Direct integer search (H ≤ 2,000)','Project archive']);
   function note(r){
-    if(r.status==='impossible')return 'n ≡ '+r.mod9+' (mod 9)';
-    const pieces=[];
+    const congruence=fmt(r.n)+' ≡ '+r.mod9+' (mod 9).';
+    if(r.status==='impossible')return congruence;
+    const pieces=[congruence];
     if(r.base!==null){
       pieces.push(fmt(r.n)+' = '+r.factor+'³ × '+link(r.base)+'. '+(rows[r.base-1].status==='solved'?'A solution scales by '+r.factor+'.':'A solution of '+link(r.base)+' would scale by '+r.factor+'.'));
     }
@@ -35,8 +37,8 @@
       if(g>1n)pieces.push('Nonprimitive (gcd = '+fmt(g)+').');
     }
     if(r.rectangle)pieces.push('<span title="Completed rectangle: D = '+fmt(r.rectangle[0])+', Z = '+fmt(r.rectangle[1])+'">Completed search bound.</span>');
-    const src=r.source?(r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+' ↗</a>':esc(r.source)):'';
-    return '<span class="note-main">'+pieces.join(' ')+'</span>'+(src?'<span class="note-source">'+src+'</span>':'');
+    const src=r.source&&!hiddenNoteSources.has(r.source)?(r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+' ↗</a>':esc(r.source)):'';
+    return '<span class="note-main">'+pieces.join(' ')+(src?' <span class="note-source">'+src+'</span>':'')+'</span>';
   }
   function rowHtml(r){
     let values;
