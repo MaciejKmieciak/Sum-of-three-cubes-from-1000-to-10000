@@ -112,7 +112,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 111,solved,892,-881,-296,892,,,,"Direct integer search (H ≤ 2,000)",,111 ≡ 3 (mod 9).
 112,impossible,,,,,,14,2,,,112 ≡ 4 (mod 9).
 113,impossible,,,,,,,,,,113 ≡ 5 (mod 9).
-114,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,114 ≡ 6 (mod 9).
+114,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"114 ≡ 6 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 115,solved,11,-10,-6,11,,,,"Direct integer search (H ≤ 2,000)",,115 ≡ 7 (mod 9).
 116,solved,5,-2,-1,5,,,,"Direct integer search (H ≤ 2,000)",,116 ≡ 8 (mod 9).
 117,solved,5,-2,0,5,,,,"Direct integer search (H ≤ 2,000)",,117 ≡ 0 (mod 9).
@@ -388,7 +388,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 387,solved,8,-5,0,8,,,,"Direct integer search (H ≤ 2,000)",,387 ≡ 0 (mod 9).
 388,solved,8,-5,1,8,,,,"Direct integer search (H ≤ 2,000)",,388 ≡ 1 (mod 9).
 389,solved,12,-11,-2,12,,,,"Direct integer search (H ≤ 2,000)",,389 ≡ 2 (mod 9).
-390,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,390 ≡ 3 (mod 9).
+390,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"390 ≡ 3 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 391,impossible,,,,,,,,,,391 ≡ 4 (mod 9).
 392,impossible,,,,,,49,2,,,392 ≡ 5 (mod 9).
 393,solved,-97,77,77,97,,,,"Direct integer search (H ≤ 2,000)",,393 ≡ 6 (mod 9).
@@ -625,13 +625,13 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 624,solved,-110,106,52,110,,78,2,"Direct integer search (H ≤ 2,000)",,624 ≡ 3 (mod 9). 624 = 2³ × 78. A solution of 78 scales by 2. Nonprimitive; gcd = 2.
 625,impossible,,,,,,5,5,,,625 ≡ 4 (mod 9).
 626,impossible,,,,,,,,,,626 ≡ 5 (mod 9).
-627,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,627 ≡ 6 (mod 9).
+627,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"627 ≡ 6 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 628,solved,-1099,951,776,1099,,,,"Direct integer search (H ≤ 2,000)",,628 ≡ 7 (mod 9).
 629,solved,8,5,-2,8,,,,"Direct integer search (H ≤ 2,000)",,629 ≡ 8 (mod 9).
 630,solved,10,-7,-3,10,,,,"Direct integer search (H ≤ 2,000)",,630 ≡ 0 (mod 9).
 631,solved,9,-5,3,9,,,,"Direct integer search (H ≤ 2,000)",,631 ≡ 1 (mod 9).
 632,solved,15,-14,1,15,,79,2,"Direct integer search (H ≤ 2,000)",,632 ≡ 2 (mod 9). 632 = 2³ × 79. A solution of 79 scales by 2.
-633,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,633 ≡ 3 (mod 9).
+633,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"633 ≡ 3 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 634,impossible,,,,,,,,,,634 ≡ 4 (mod 9).
 635,impossible,,,,,,,,,,635 ≡ 5 (mod 9).
 636,solved,8,5,-1,8,,,,"Direct integer search (H ≤ 2,000)",,636 ≡ 6 (mod 9).
@@ -730,7 +730,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 729,solved,8,6,1,8,,1,9,"Direct integer search (H ≤ 2,000)",,729 ≡ 0 (mod 9). 729 = 9³ × 1. A solution of 1 scales by 9.
 730,solved,8,7,-5,8,,,,"Direct integer search (H ≤ 2,000)",,730 ≡ 1 (mod 9).
 731,solved,9,1,1,9,,,,"Direct integer search (H ≤ 2,000)",,731 ≡ 2 (mod 9).
-732,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,732 ≡ 3 (mod 9).
+732,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"732 ≡ 3 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 733,impossible,,,,,,,,,,733 ≡ 4 (mod 9).
 734,impossible,,,,,,,,,,734 ≡ 5 (mod 9).
 735,solved,-1214029864,1076499359,815238200,1214029864,,,,Mishima’s published tables,https://www.asahi-net.or.jp/~KC2H-MSM/mathland/math04/matb0107.htm,735 ≡ 6 (mod 9).
@@ -919,7 +919,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 918,solved,9,6,-3,9,,34,3,"Direct integer search (H ≤ 2,000)",,918 ≡ 0 (mod 9). 918 = 3³ × 34. A solution of 34 scales by 3. Nonprimitive; gcd = 3.
 919,solved,8,7,4,8,,,,"Direct integer search (H ≤ 2,000)",,919 ≡ 1 (mod 9).
 920,solved,18,-17,1,18,,115,2,"Direct integer search (H ≤ 2,000)",,920 ≡ 2 (mod 9). 920 = 2³ × 115. A solution of 115 scales by 2.
-921,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,921 ≡ 3 (mod 9).
+921,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"921 ≡ 3 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 922,impossible,,,,,,,,,,922 ≡ 4 (mod 9).
 923,impossible,,,,,,,,,,923 ≡ 5 (mod 9).
 924,solved,11,-7,-4,11,,,,"Direct integer search (H ≤ 2,000)",,924 ≡ 6 (mod 9).
@@ -973,7 +973,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 972,solved,9,6,3,9,,36,3,"Direct integer search (H ≤ 2,000)",,972 ≡ 0 (mod 9). 972 = 3³ × 36. A solution of 36 scales by 3. Nonprimitive; gcd = 3.
 973,solved,10,-3,0,10,,,,"Direct integer search (H ≤ 2,000)",,973 ≡ 1 (mod 9).
 974,solved,10,-3,1,10,,,,"Direct integer search (H ≤ 2,000)",,974 ≡ 2 (mod 9).
-975,open,,,,,10000000000000000,,,Booker (2019); Booker & Sutherland (2021),https://arxiv.org/abs/2007.01209,975 ≡ 3 (mod 9).
+975,open,,,,,897652241085754196,,,"Booker & Sutherland (2021), §5",https://arxiv.org/abs/2007.01209,"975 ≡ 3 (mod 9). Completed rectangle D = 185185185185185185, Z = 10000000000000000000."
 976,impossible,,,,,,122,2,,,976 ≡ 4 (mod 9).
 977,impossible,,,,,,,,,,977 ≡ 5 (mod 9).
 978,solved,-40303,40169,8666,40303,,,,Mishima’s published tables,https://www.asahi-net.or.jp/~KC2H-MSM/mathland/math04/matb0109.htm,978 ≡ 6 (mod 9).
