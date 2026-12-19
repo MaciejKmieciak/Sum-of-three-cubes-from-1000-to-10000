@@ -11,8 +11,8 @@
   // A stale HTML page can still discover a newly deployed catalogue.
   (() => {
     if (!['http:', 'https:'].includes(location.protocol)) return;
-    const currentRelease = '3f00441ea12018a2f932c6c7';
-    const currentBuild = 1797697434473;
+    const currentRelease = 'e1799d8455b6236802f59e1e';
+    const currentBuild = 1797698170859;
     let checking = false, lastChecked = 0;
     async function checkForUpdate(force = false) {
       if (checking || (!force && Date.now() - lastChecked < 30000)) return;
@@ -46,9 +46,9 @@
     window.addEventListener('focus', () => checkForUpdate());
   })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=2de5ea3e1ce0014b">
+  <link rel="stylesheet" href="styles.css?v=eda0af9a6d964503">
   <script defer src="data.js?v=a7dbbc48442bb688"></script>
-  <script defer src="app.js?v=e8d1ea6cc5ca76fc"></script>
+  <script defer src="app.js?v=6609de9f046035d2"></script>
 </head>
 <body>
   <a class="skip" href="#catalogue">Skip to catalogue</a>
@@ -84,21 +84,21 @@
       <div class="table-shell">
         <div class="controls">
           <div class="filter-tabs" role="group" aria-label="Filter by status">
-            <button type="button" class="tab active" data-status="all" aria-pressed="true">All <span id="tab-all"></span></button>
-            <button type="button" class="tab" data-status="solved" aria-pressed="false">Solved <span id="tab-solved"></span></button>
+            <button type="button" class="tab" data-status="all" aria-pressed="false">All <span id="tab-all"></span></button>
+            <button type="button" class="tab active" data-status="solved" aria-pressed="true">Solved <span id="tab-solved"></span></button>
             <button type="button" class="tab" data-status="open" aria-pressed="false">Unresolved <span id="tab-open"></span></button>
             <button type="button" class="tab" data-status="impossible" aria-pressed="false">Impossible <span id="tab-impossible"></span></button>
           </div>
           <div class="search-controls">
             <label class="search-box"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Find n or range (e.g. 1020)" aria-label="Search for target number or range" autocomplete="off"></label>
             <div class="range-buttons" role="group" aria-label="Filter by number range">
-              <button type="button" class="range-button active" data-range="1-1000" aria-pressed="true">1 - 1000</button>
+              <button type="button" class="range-button" data-range="1-1000" aria-pressed="false">1 - 1000</button>
               <button type="button" class="range-button active" data-range="1001-10000" aria-pressed="true">1001 - 10000</button>
             </div>
             <label class="sort-control" for="sort"><span>Sort by:</span><select id="sort">
-              <option value="asc" selected>n - ascending</option>
+              <option value="asc">n - ascending</option>
               <option value="desc">n - descending</option>
-              <option value="height-desc">Solution size - descending</option>
+              <option value="height-desc" selected>Solution size - descending</option>
               <option value="height-asc">Solution size - ascending</option>
             </select></label>
           </div>

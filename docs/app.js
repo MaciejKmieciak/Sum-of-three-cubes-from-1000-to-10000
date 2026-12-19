@@ -5,8 +5,8 @@
   const fmt=v=>String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statusLabels={solved:'Solved',open:'Unresolved',impossible:'Impossible'};
-  let status='all',highlight=null,matches=[],toastTimer;
-  const selectedRanges=new Set(['1-1000','1001-10000']);
+  let status='solved',highlight=null,matches=[],toastTimer;
+  const selectedRanges=new Set(['1001-10000']);
   $('snapshot').textContent=meta.snapshot;
   for (const k of Object.keys(statusLabels)){
     $(k+'-count').textContent=fmt(meta.counts[k]);
@@ -25,7 +25,9 @@
   function note(r){
     const congruence=fmt(r.n)+' ≡ '+r.mod9+' (mod 9).';
     if(r.status==='impossible')return congruence;
-    const pieces=[congruence];
+    // Highlight only unresolved targets outside the specialized mod-9 classes.
+    const special=r.status==='open'&&r.mod9!==3&&r.mod9!==6;
+    const pieces=[special?'<strong class="congruence-unusual">'+congruence+'</strong>':congruence];
     if(r.base!==null){
       pieces.push(fmt(r.n)+' = '+r.factor+'³ × '+link(r.base)+'. '+(rows[r.base-1].status==='solved'?'A solution scales by '+r.factor+'.':'A solution of '+link(r.base)+' would scale by '+r.factor+'.'));
     }
