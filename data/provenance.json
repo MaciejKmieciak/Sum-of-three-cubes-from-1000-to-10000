@@ -1,0 +1,40 @@
+[
+  {
+    "last": [
+      335544320000,
+      2852126720000
+    ],
+    "name": "V9",
+    "record9847": {
+      "a": 335544320000,
+      "b": 0,
+      "d": 335544320000,
+      "z": 2852126720000
+    },
+    "sha256": {
+      "progress_bs_auto.json": "4e1ed81d8b3d0910621a7ce561c905a9ec56ecb653f5c8991b059efa83ce7e7d",
+      "solutions.csv": "48ab1545a4ed492f1c89b2e9ecc5300483ce58cfd1890dbddaa0e489def83c36"
+    },
+    "solved": 6856,
+    "target": null
+  },
+  {
+    "last": [
+      1342177280000,
+      13421772800000
+    ],
+    "name": "Fast9847",
+    "record9847": {
+      "a": 1342177280000,
+      "b": 0,
+      "d": 1342177280000,
+      "z": 13421772800000
+    },
+    "sha256": {
+      "progress_bs_auto.json": "cfc16c1a058e2d6add2acdf6b6c3963664f04e2d61ffc1f00901caa04b4f9eab",
+      "solutions.csv": "04b043ce761966858011afae2ae2629762aa60c836aed3057628745eedf3dbee"
+    },
+    "solved": 0,
+    "target": null
+  }
+]
