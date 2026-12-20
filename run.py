@@ -1,5 +1,5 @@
 """One persistent search process per selected target. Only the parent writes state."""
-import argparse,copy,datetime,multiprocessing as mp,signal,time,traceback
+import argparse,copy,datetime,math,multiprocessing as mp,signal,time,traceback
 from multiprocessing.connection import wait
 from state import (ROOT,DEFAULT,Path,valid,require,verified,ranked,engine,family,bounds,
                    next_goal,open_stage,advance,lock,save,load,validate)
@@ -7,6 +7,71 @@ from kernel import Kernel,FLAG
 
 def log(*msg):
     print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),*msg,flush=True)
+
+def smooth_table(step=256):
+    # Dickman function for estimating the share of d with largest prime < p.
+    # Integrate u*rho(u) = integral from u-1 to u of rho(t) dt.
+    values=[1.]*(step+1)
+    for i in range(step+1,10*step+1):
+        values.append((.5*values[i-step]+sum(values[i-step+1:i]))/(i-.5))
+    return values
+
+def covered(j,table):
+    a,b,p=j['a'],j['b'],j['p']
+    partial=(j['z']-j['l'])/(j['h']-j['l']+1)
+    if p==1:return partial/(b-a+1) if a==1 else 0.
+    if p==2 and not partial:return float(a==1)/(b-a+1)
+    scale=((len(table)-1)//10)/math.log1p(p-2+partial)
+    # Average across the box, interpolating a partially finished z slice.
+    def share(x):
+        if x<=p-1:return 1.
+        index=math.log(x)*scale
+        i=int(index)
+        if i>=len(table)-1:return 0.
+        return table[i]+(index-i)*(table[i+1]-table[i])
+    first=int(a==1)
+    a+=first
+    if a>b:return 1.
+    count=min(64,b-a+1)
+    fraction=sum(share(a+(k+.5)*(b-a+1)/count-.5) for k in range(count))/count
+    return (first+fraction*(b-a+1))/(first+b-a+1)
+
+def stage_percent(rec,table):
+    # Weight by (d, |z|) area. Completed boxes disappear from jobs.
+    d,z=rec['done']
+    D,Z=rec['goal']
+    total=D*(Z+1)-d*(z+1)
+    done=total
+    for j in rec['jobs']:
+        size=(j['b']-j['a']+1)*(j['h']-j['l']+1)
+        done-=size
+    estimate=done+sum((j['b']-j['a']+1)*(j['h']-j['l']+1)*covered(j,table)
+                      for j in rec['jobs'])
+    return min(99.99,max(0.,100*estimate/total))
+
+def report(s,slots,workers,latest,elapsed,table):
+    rows=[]
+    targets={slot:n for n,slot in slots.items()}
+    for slot in range(1,workers+1):
+        n=targets.get(slot)
+        prefix=f'W{slot:02d}'
+        if n is None:
+            rows.append(f'{prefix} idle')
+            continue
+        rec=s['pending'].get(str(n))
+        if rec is None:
+            rows.append(f'{prefix} n={n} solved, stopping')
+            continue
+        D,Z=rec['goal']
+        j=rec['jobs'][0]
+        pct=stage_percent(rec,table)
+        progress='<0.01%' if 0<pct<.01 else f'{pct:.2f}%'
+        cursor=f"p={j['p']}"
+        if j['z']!=j['l']:cursor+=f" z={j['z']}"
+        rows.append(f"{prefix} n={n} S{rec['stages']+1:02d} D={D} Z={Z} ~{progress} {cursor}")
+    log('PROGRESS','elapsed',round(elapsed),'s','active',len(slots),
+        'left',len(s['pending']),'blocks',sum(b for b,_ in latest.values()),
+        '| estimated stage coverage\n'+'\n'.join(rows))
 
 def segment(j,width):
     p=j['p'];end=min(j['b'],p+width-1)
@@ -71,7 +136,8 @@ def serve(folder,workers,config,seconds=None):
     with lock(folder):
         s=load(folder)
         Kernel()
-        active={};latest={};paused=set()
+        active={};latest={};paused=set();slots={}
+        table=smooth_table()
         start=time.monotonic();last_save=start;last_report=start
         stop=False
         def ask_stop(*_):
@@ -102,12 +168,14 @@ def serve(folder,workers,config,seconds=None):
                 proc.start();tx.close()
                 active[n]=(proc,rx,flag)
                 latest[n]=(0,0)
+                slots[n]=next(i for i in range(1,workers+1) if i not in slots.values())
                 j=rec['jobs'][0]
                 log('ASSIGN',n,engine(n),'pid',proc.pid,'D/Z',*rec['goal'],'next p',j['p'],'|z|',j['z'])
             if dirty:persist()
         try:
             log('START','unresolved',len(s['pending']),'workers',workers,'folder',folder.resolve())
             fill()
+            if active:report(s,slots,workers,latest,time.monotonic()-start,table)
             announced=False
             while active:
                 if seconds and time.monotonic()-start>=seconds:stop=True
@@ -136,15 +204,13 @@ def serve(folder,workers,config,seconds=None):
                                 log('COMPLETED',n,'D/Z',*data['done'])
                                 persist()
                     if kind!='progress':
-                        proc.join();rx.close();del active[n];latest.pop(n)
+                        proc.join();rx.close();del active[n];latest.pop(n);slots.pop(n)
                         if proc.exitcode:raise RuntimeError(f'Worker {n} exit {proc.exitcode}')
                 if not stop:fill()
                 now=time.monotonic()
                 if now-last_save>=10:persist()
-                if now-last_report>=30:
-                    log('PROGRESS','elapsed',round(now-start),'s','active',len(active),
-                        'left',len(s['pending']),'current worker blocks',sum(b for b,_ in latest.values()),
-                        'see priority.csv for cursors')
+                if active and not stop and now-last_report>=30:
+                    report(s,slots,workers,latest,now-start,table)
                     last_report=now
         finally:
             for _,_,flag in active.values():flag.value=1

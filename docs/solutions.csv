@@ -5972,7 +5972,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 5971,impossible,,,,,,,,,,"5,971 ≡ 4 (mod 9).",
 5972,impossible,,,,,,,,,,"5,972 ≡ 5 (mod 9).",
 5973,solved,34319600,-34079155,-9449128,34319600,,,,Project archive,,"5,973 ≡ 6 (mod 9).",
-5974,open,,,,,1626491398495,,,Project checkpoint,,"5,974 ≡ 7 (mod 9). Completed rectangle D = 335544320000, Z = 2852126720000.",0.171261258647484
+5974,solved,-5072410540522,4541231600565,3327922816913,5072410540522,,,,Project archive,,"5,974 ≡ 7 (mod 9).",
 5975,solved,47,-46,-8,47,,,,Project archive,,"5,975 ≡ 8 (mod 9).",
 5976,solved,678,-676,-140,678,,747,2,Project archive,,"5,976 ≡ 0 (mod 9). 5976 = 2³ × 747. A solution of 747 scales by 2. Nonprimitive; gcd = 2.",
 5977,solved,17,10,4,17,,,,Project archive,,"5,977 ≡ 1 (mod 9).",
