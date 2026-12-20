@@ -6013,7 +6013,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6012,solved,31,-27,-16,31,,,,Project archive,,"6,012 ≡ 0 (mod 9).",
 6013,solved,133,-132,-36,133,,,,Project archive,,"6,013 ≡ 1 (mod 9).",
 6014,solved,-68,67,27,68,,,,Project archive,,"6,014 ≡ 2 (mod 9).",
-6015,open,,,,,1626491398495,,,Project checkpoint,,"6,015 ≡ 3 (mod 9). Completed rectangle D = 335544320000, Z = 2852126720000.",0.123591482415436
+6015,solved,4060716677998,-3669257620916,-2599111657961,4060716677998,,,,Project archive,,"6,015 ≡ 3 (mod 9).",
 6016,impossible,,,,,,94,4,,,"6,016 ≡ 4 (mod 9).",
 6017,impossible,,,,,,,,,,"6,017 ≡ 5 (mod 9).",
 6018,solved,-151,140,89,151,,,,Project archive,,"6,018 ≡ 6 (mod 9).",

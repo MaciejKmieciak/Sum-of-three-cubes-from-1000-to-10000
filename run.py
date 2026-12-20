@@ -1,53 +1,13 @@
 """One persistent search process per selected target. Only the parent writes state."""
-import argparse,copy,datetime,math,multiprocessing as mp,signal,time,traceback
+import argparse,copy,datetime,multiprocessing as mp,signal,time,traceback
 from multiprocessing.connection import wait
-from state import (ROOT,DEFAULT,Path,valid,require,verified,ranked,engine,family,bounds,
+from state import (ROOT,DEFAULT,Path,require,verified,engine,family,bounds,
                    next_goal,open_stage,advance,lock,save,load,validate)
 from kernel import Kernel,FLAG
+from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock
 
 def log(*msg):
     print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),*msg,flush=True)
-
-def smooth_table(step=256):
-    # Dickman function for estimating the share of d with largest prime < p.
-    # Integrate u*rho(u) = integral from u-1 to u of rho(t) dt.
-    values=[1.]*(step+1)
-    for i in range(step+1,10*step+1):
-        values.append((.5*values[i-step]+sum(values[i-step+1:i]))/(i-.5))
-    return values
-
-def covered(j,table):
-    a,b,p=j['a'],j['b'],j['p']
-    partial=(j['z']-j['l'])/(j['h']-j['l']+1)
-    if p==1:return partial/(b-a+1) if a==1 else 0.
-    if p==2 and not partial:return float(a==1)/(b-a+1)
-    scale=((len(table)-1)//10)/math.log1p(p-2+partial)
-    # Average across the box, interpolating a partially finished z slice.
-    def share(x):
-        if x<=p-1:return 1.
-        index=math.log(x)*scale
-        i=int(index)
-        if i>=len(table)-1:return 0.
-        return table[i]+(index-i)*(table[i+1]-table[i])
-    first=int(a==1)
-    a+=first
-    if a>b:return 1.
-    count=min(64,b-a+1)
-    fraction=sum(share(a+(k+.5)*(b-a+1)/count-.5) for k in range(count))/count
-    return (first+fraction*(b-a+1))/(first+b-a+1)
-
-def stage_percent(rec,table):
-    # Weight by (d, |z|) area. Completed boxes disappear from jobs.
-    d,z=rec['done']
-    D,Z=rec['goal']
-    total=D*(Z+1)-d*(z+1)
-    done=total
-    for j in rec['jobs']:
-        size=(j['b']-j['a']+1)*(j['h']-j['l']+1)
-        done-=size
-    estimate=done+sum((j['b']-j['a']+1)*(j['h']-j['l']+1)*covered(j,table)
-                      for j in rec['jobs'])
-    return min(99.99,max(0.,100*estimate/total))
 
 def report(s,slots,workers,latest,elapsed,table):
     rows=[]
@@ -96,10 +56,12 @@ def work(n,rec,flag,tx):
             if p>255 and width==1:width=min(1048576,max(1,p//4096))
             end,h=segment(j,width)
             begin=time.monotonic()
+            cpu=time.process_time()
             try:hit,stats=native.scan(n,j['a'],j['b'],j['z'],h,p,end)
             except InterruptedError:
                 if not flag.value:raise
                 break
+            rec["clock"]["seconds"]+=time.process_time()-cpu
             now=time.monotonic()
             if hit is not None:
                 tx.send(('hit',hit,blocks+1,mods+stats[0]));return
@@ -146,10 +108,11 @@ def serve(folder,workers,config,seconds=None):
         old={k:signal.signal(k,ask_stop) for k in (signal.SIGINT,signal.SIGTERM)}
         def persist():
             nonlocal last_save
-            save(folder,s);last_save=time.monotonic()
+            save(folder,s,config=config);last_save=time.monotonic()
         def fill():
             dirty=False
-            for n in ranked(s):
+            if len(active)>=workers or stop:return
+            for n,forecast in forecasts(s,config).items():
                 if len(active)>=workers or stop:break
                 if n in active or n in paused:continue
                 rec=s['pending'][str(n)]
@@ -162,6 +125,9 @@ def serve(folder,workers,config,seconds=None):
                 else:
                     for key,x in zip(('max_d','max_z'),rec['goal']):
                         require(profile[key] is None or x<=profile[key],f'Active {n} exceeds {key}. Raise limit to resume.')
+                if 'clock' not in rec:
+                    start_clock(rec)
+                    dirty=True
                 rx,tx=ctx.Pipe(duplex=False)
                 flag=ctx.RawValue(FLAG,0)
                 proc=ctx.Process(target=work,args=(n,copy.deepcopy(rec),flag,tx),name=f'n-{n}')
@@ -170,10 +136,14 @@ def serve(folder,workers,config,seconds=None):
                 latest[n]=(0,0)
                 slots[n]=next(i for i in range(1,workers+1) if i not in slots.values())
                 j=rec['jobs'][0]
-                log('ASSIGN',n,engine(n),'pid',proc.pid,'D/Z',*rec['goal'],'next p',j['p'],'|z|',j['z'])
+                log('ASSIGN',n,engine(n),f"P={forecast['probability']:.3%} E_CPU_h={forecast['cpu_hours']:.3g} score={forecast['per_hour']:.5g}",'pid',proc.pid,'D/Z',*rec['goal'],'next p',j['p'],'|z|',j['z'])
             if dirty:persist()
         try:
             log('START','unresolved',len(s['pending']),'workers',workers,'folder',folder.resolve())
+            if any('probe' not in r for r in s['pending'].values()):
+                log('CALIBRATE','timing small native searches on this CPU')
+                calibrate(s,lambda:stop)
+                persist()
             fill()
             if active:report(s,slots,workers,latest,time.monotonic()-start,table)
             announced=False
@@ -201,7 +171,8 @@ def serve(folder,workers,config,seconds=None):
                             require(kind in ('progress','complete','paused'),'Unknown message')
                             s['pending'][str(n)]=data
                             if kind=='complete':
-                                log('COMPLETED',n,'D/Z',*data['done'])
+                                elapsed_cpu=learn(data)
+                                log('COMPLETED',n,'D/Z',*data['done'],'measured CPU s',round(elapsed_cpu,3))
                                 persist()
                     if kind!='progress':
                         proc.join();rx.close();del active[n];latest.pop(n);slots.pop(n)

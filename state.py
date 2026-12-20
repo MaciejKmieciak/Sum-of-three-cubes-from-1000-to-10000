@@ -12,10 +12,6 @@ def valid(x,lo=0,hi=LIMIT):
     return type(x) is int and lo<=x<=hi
 def verified(n,t):
     require(len(t)==3 and all(type(x) is int for x in t) and sum(x**3 for x in t)==n,f'Bad solution for {n}')
-def tier(n):
-    return 0 if n%9 in (0,1,8) else 1 if n%9 in (2,7) else 2
-def ranked(s):
-    return sorted(map(int,s['pending']),key=lambda n:(tier(n),-s['pending'][str(n)]['rho'],n))
 def height(d,z,n):
     if d<1:return 0
     if d<2*cube_root(n):return min(d//2,z)
@@ -27,7 +23,9 @@ def height(d,z,n):
     return lo
 
 def bounds(path):
-    c=json.loads(Path(path).read_text())
+    return parse_bounds(Path(path).read_bytes())
+def parse_bounds(raw):
+    c=json.loads(raw)
     require(set(c)=={'9847','pair','classic'},'Need all three bound profiles')
     for key,v in c.items():
         require(set(v)=={'min_d','min_z','max_d','max_z','ratio'},'Unexpected bounds fields')
@@ -76,6 +74,14 @@ def validate(s):
     for n,t in s['solutions'].items():verified(int(n),t)
     for n,r in s['pending'].items():
         require(math.isfinite(r['rho']) and r['rho']>0 and str(int(n))==n,'Invalid density or target')
+        for field in ('rate','last_cpu_seconds'):
+            if field in r:require(math.isfinite(r[field]) and r[field]>0,'Bad timing')
+        if 'probe' in r:
+            require(len(r['probe'])==2 and all(math.isfinite(v) and v>0 for v in r['probe']),'Bad calibration')
+        if 'clock' in r:
+            t=r['clock']
+            require(r['goal'] and 'probe' in r and 0<t['fraction']<=1 and
+                    0<t['baseline']<math.inf and 0<=t['seconds']<math.inf,'Bad stage clock')
         d,z=r['done']
         require((valid(d,1) and valid(z)) or [d,z]==[0,-1],'Bad completed bounds')
         require(bool(r['goal'])==bool(r['jobs']),'Stage and jobs disagree')
@@ -114,38 +120,39 @@ def table(rows):
     f=io.StringIO()
     csv.writer(f).writerows(rows)
     return f.getvalue().encode()
-def exports(s):
-    ns=ranked(s)
+def exports(s,config=None):
+    from scheduler import forecasts
+    ns=forecasts(s,config or bounds(ROOT/'bounds.json'))
     yield 'solutions.csv',table([['n','x','y','z']]+[[int(n),*t] for n,t in sorted(s['solutions'].items(),key=lambda x:int(x[0]))])
     yield 'unresolved.txt',''.join(f'{n}\n' for n in sorted(ns)).encode()
-    rows=[['priority','n','mod9','rho_est','profile','engine','completed_D','completed_Z','complete_height','active_D','active_Z','remaining_boxes','next_p','next_abs_z']]
+    rows=[['priority','n','mod9','rho_est','profile','engine','completed_D','completed_Z','complete_height','active_D','active_Z','remaining_boxes','next_p','next_abs_z','rho_eff','probability','cpu_hours','per_hour','model','stage_cpu_s','completed_samples']]
     for i,n in enumerate(ns,1):
         r=s['pending'][str(n)];d,z=r['done'];jobs=r['jobs'];j=jobs[0] if jobs else {}
-        rows.append([i,n,n%9,r['rho'],family(n),engine(n),d,z,height(d,z,n),*(r['goal'] or ['','']),len(jobs),j.get('p',''),j.get('z','')])
+        rows.append([i,n,n%9,r['rho'],family(n),engine(n),d,z,height(d,z,n),*(r['goal'] or ['','']),len(jobs),j.get('p',''),j.get('z',''),*ns[n].values(),r.get('clock',{}).get('seconds',0),r.get('samples',0)])
     yield 'priority.csv',table(rows)
     yield 'provenance.json',json.dumps(s['sources'],indent=2).encode()
-def save(folder,s,report=True):
+def save(folder,s,report=True,config=None):
     atomic(folder/'state.v4',encode(s))
     if report:
-        for name,blob in exports(s):atomic(folder/name,blob)
-def initialize(folder,s):
+        for name,blob in exports(s,config):atomic(folder/name,blob)
+def initialize(folder,s,config=None):
     validate(s)
     require(not folder.exists(),'Use a new directory. Existing data will not be overwritten.')
     folder.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         path=Path(tmp)/'new';path.mkdir()
-        save(path,s)
+        save(path,s,config=config)
         os.rename(path,folder);syncdir(folder.parent)
 def backup(folder,output,settings):
     # One immutable file read, even while the parent is replacing it.
     raw=(folder/'state.v4').read_bytes()
     s=decode(raw)
-    bounds(settings)
+    config=bounds(settings)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         path=Path(tmp)/'snapshot.zip'
         with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
             z.writestr('data/state.v4',raw)
-            for name,b in exports(s):z.writestr('data/'+name,b)
+            for name,b in exports(s,config):z.writestr('data/'+name,b)
             z.writestr('bounds.json',settings.read_bytes())
         with zipfile.ZipFile(path) as z:
             require(z.testzip() is None and decode(z.read('data/state.v4'))==s,'Backup verification failed')
