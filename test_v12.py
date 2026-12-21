@@ -8,7 +8,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from scheduler import effective, forecasts, learn, start_clock, refresh_bs, smooth_table
+from scheduler import effective, forecasts, learn, start_clock, refresh_timings, smooth_table
 from state import (ROOT,bounds,open_stage,decode,load,initialize,backup,
                    zipfile)
 from run import serve, discoveries_line, report, record_solution
@@ -29,17 +29,18 @@ class Tests(unittest.TestCase):
         r['jobs'][0]['p']=123
         start_clock(r)
         r.update(rate=1.5,samples=2,last_cpu_seconds=60.)
-        s={'pending':{n:deepcopy(r) for n in ('6108','3211','9847','8160')}}
-        refresh_bs(s)
-        for key in ('3211','9847','8160'):
+        s={'bs_timing_version':12,'pending':{n:deepcopy(r) for n in ('6108','3211','9847','8160')}}
+        refresh_timings(s)
+        for key in ('6108','8160'):
             self.assertEqual(s['pending'][key],r)
-        bs=s['pending']['6108']
+        bs=s['pending']['3211']
+        self.assertEqual(bs,s['pending']['9847'])
         self.assertEqual(bs,{k:r[k] for k in ('done','goal','jobs','stages','rho')})
         bs['probe']=[.01,.01]
         start_clock(bs)
         bs['clock']['seconds']=17.
         snapshot=deepcopy(s)
-        refresh_bs(s)
+        refresh_timings(s)
         self.assertEqual(s,snapshot)
 
     def test_discoveries(self):
@@ -109,7 +110,7 @@ class Tests(unittest.TestCase):
     def test_native_stages(self):
         source=Path(os.environ['CHECK_DATA'])
         s=load(source)
-        refresh_bs(s)
+        refresh_timings(s)
         # Keep the real target set but replace coverage in memory for a short run.
         for key in s['pending']:
             r=s['pending'][key]=record()

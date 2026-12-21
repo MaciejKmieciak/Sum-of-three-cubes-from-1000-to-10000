@@ -4,7 +4,7 @@ from multiprocessing.connection import wait
 from state import (ROOT,DEFAULT,Path,require,verified,engine,family,bounds,
                    next_goal,open_stage,advance,lock,save,load,validate)
 from kernel import Kernel,FLAG
-from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock, refresh_bs
+from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock, refresh_timings
 
 def log(*msg):
     print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),*msg,flush=True)
@@ -102,7 +102,7 @@ def serve(folder,workers,config,seconds=None):
     with lock(folder):
         s=load(folder)
         Kernel()
-        refresh_bs(s)
+        refresh_timings(s)
         discoveries=[]
         active={};latest={};paused=set();slots={}
         table=smooth_table()

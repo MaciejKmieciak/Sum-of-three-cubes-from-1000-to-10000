@@ -37,7 +37,7 @@ class Kernel:
         os.environ.pop('CUBES_INTERNAL_PRIME_TABLE',None)
         if sys.byteorder!='little':raise RuntimeError('Use a little-endian Linux CPU')
         lib=self.lib=C.CDLL(str(ROOT/('control.so' if control else 'search.so')))
-        if (not control and not hasattr(lib,'packed_bs_enabled')) or lib.cubes_native_abi()!=6 or hasattr(lib,'fast9847_enabled')==control:
+        if (not control and not hasattr(lib,'shared_crt_enabled')) or lib.cubes_native_abi()!=6 or hasattr(lib,'fast9847_enabled')==control:
             raise RuntimeError('Rebuild native libraries')
         lib.scan.argtypes=[U]*9+[P,P,C.POINTER(FLAG)]
         lib.scan.restype=C.c_int

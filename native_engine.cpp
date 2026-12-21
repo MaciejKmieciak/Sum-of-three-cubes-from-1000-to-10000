@@ -308,20 +308,12 @@ struct Engine{
 #endif
  int prime(U p){if(p==1)return lo<=1&&allowed(1)?screen(1,Roots{0}):0;if(p>hi||(lo+p-1)/p>hi/p)return 0;
 #ifdef FAST9847
-  if(bs_target&&bs_target->specialized&&!enumerate_only)return prime9(p);
-  if((pair||n==9847) && p>hi/2 && !enumerate_only){
-   if(!allowed(p))return 0;
-   Roots r=prime9847(p);
-   return r.empty()?0:screen(p,r);
-  }
+  if(!enumerate_only && (pair || n==9847 || (bs_target && bs_target->specialized)))
+   return shared_prime(p);
 #endif
   if(hi/p<=COFACTOR&&(p>hi/p||p>=64)){
    for(U q=p;q<=hi;){
-#ifdef FAST9847
-   Roots t=(pair||n==9847)&&p==q&&p>ROOT_CACHE_LIMIT&&!enumerate_only?prime9847(p):roots(p,q);
-#else
    Roots t=roots(p,q);
-#endif
    if(t.empty())break;U cap=hi/q,lim=1;while(lim<cap)lim*=2;lim=std::min(lim,COFACTOR);const auto& rows=table(lim);auto it=std::lower_bound(rows.begin(),rows.end(),(lo+q-1)/q,[](auto&a,U m){return a.m<m;});for(;it!=rows.end()&&it->m<=cap;++it){U d=it->m*q;if(it->largest<p&&allowed(d)){int rc=screen(d,combine(it->m,it->roots,q,t));if(rc)return rc;}}if(q>hi/p)break;q*=p;}return 0;
   }
   size_t idx=std::upper_bound(small.begin(),small.end(),std::min(p-1,hi/p))-small.begin();
@@ -353,6 +345,7 @@ extern "C" int cubes_enumerate(U n,U lo,U hi,U mask,const U* primes,U count,Call
 extern "C" int cubes_admissible(U n,U d,I z){try{if(!n||n>N_LIMIT||!d||d>D_LIMIT)return -1;auto& t=bs9::target(n);if(!t.specialized)return 1;if(d%3==0)return 0;I s=t.sum_sign(d)*I(d);bool positive=z<0||(z<=10000&&cube(z)<n);if((positive?1:-1)!=t.sum_sign(d))return 0;return t.admissible(s,z);}catch(...){return -2;}}
 #ifdef FAST9847
 extern "C" int fast9847_enabled(){return 1;}
+extern "C" int shared_crt_enabled(){return 1;}
 extern "C" int packed_bs_enabled(){return 1;}
 
 extern "C" int check_roots(U n,U p){

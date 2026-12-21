@@ -52,18 +52,22 @@ def stage_percent(rec,table):
 EXTERNAL = {921:897652241085754196, 975:897652241085754196}
 REFERENCE = 100_000
 
-def refresh_bs(s):
-    """Discard V11 B-S timing only, including any unfinished timing sample."""
-    if s.get('bs_timing_version')==12:return
+def refresh_timings(s):
+    """Keep timing only for engines unchanged since the saved run."""
+    stale=set()
+    if s.get('bs_timing_version')!=12:stale.add('BS')
+    if s.get('pair_fast_crt_version')!=1:stale.update(('Pair243','Fast9847'))
+    if not stale:return
     for key,r in s['pending'].items():
-        if engine(int(key))=='BS':
+        if engine(int(key)) in stale:
             for field in ('probe','clock','rate','samples','last_cpu_seconds'):
                 r.pop(field,None)
     s['bs_timing_version']=12
+    s['pair_fast_crt_version']=1
 
 def calibrate(s, stopping=lambda:False):
     """Time both expansion boxes independently. Probes never commit coverage."""
-    refresh_bs(s)
+    refresh_timings(s)
     k=Kernel()
     m=REFERENCE
     for key,r in s['pending'].items():
