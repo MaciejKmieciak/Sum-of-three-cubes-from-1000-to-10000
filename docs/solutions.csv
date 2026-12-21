@@ -6130,7 +6130,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6129,solved,17,12,-8,17,,227,3,Project archive,,"6,129 ≡ 0 (mod 9). 6129 = 3³ × 227. A solution of 227 scales by 3.",
 6130,solved,19,-9,0,19,,,,Project archive,,"6,130 ≡ 1 (mod 9).",
 6131,solved,19,-12,10,19,,,,Project archive,,"6,131 ≡ 2 (mod 9).",
-6132,open,,,,,1626491398495,,,Project checkpoint,,"6,132 ≡ 3 (mod 9). Completed rectangle D = 335544320000, Z = 2852126720000.",0.103033928464966
+6132,solved,7289740615183,-7021905409958,-3452388001307,7289740615183,,,,Project archive,,"6,132 ≡ 3 (mod 9).",
 6133,impossible,,,,,,,,,,"6,133 ≡ 4 (mod 9).",
 6134,impossible,,,,,,,,,,"6,134 ≡ 5 (mod 9).",
 6135,open,,,,,1626491398495,,,Project checkpoint,,"6,135 ≡ 6 (mod 9). Completed rectangle D = 335544320000, Z = 2852126720000.",0.0997208284020659
