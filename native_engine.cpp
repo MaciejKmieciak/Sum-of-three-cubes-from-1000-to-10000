@@ -303,8 +303,12 @@ struct Engine{
    }
   }positions+=pos;return 0;
  }
+#ifdef FAST9847
+#include "tails.hpp"
+#endif
  int prime(U p){if(p==1)return lo<=1&&allowed(1)?screen(1,Roots{0}):0;if(p>hi||(lo+p-1)/p>hi/p)return 0;
 #ifdef FAST9847
+  if(bs_target&&bs_target->specialized&&!enumerate_only)return prime9(p);
   if((pair||n==9847) && p>hi/2 && !enumerate_only){
    if(!allowed(p))return 0;
    Roots r=prime9847(p);
@@ -349,6 +353,7 @@ extern "C" int cubes_enumerate(U n,U lo,U hi,U mask,const U* primes,U count,Call
 extern "C" int cubes_admissible(U n,U d,I z){try{if(!n||n>N_LIMIT||!d||d>D_LIMIT)return -1;auto& t=bs9::target(n);if(!t.specialized)return 1;if(d%3==0)return 0;I s=t.sum_sign(d)*I(d);bool positive=z<0||(z<=10000&&cube(z)<n);if((positive?1:-1)!=t.sum_sign(d))return 0;return t.admissible(s,z);}catch(...){return -2;}}
 #ifdef FAST9847
 extern "C" int fast9847_enabled(){return 1;}
+extern "C" int packed_bs_enabled(){return 1;}
 
 extern "C" int check_roots(U n,U p){
  Engine e{n,1,p,0,p,0,21,nullptr,nullptr,nullptr};

@@ -96,13 +96,21 @@ int interval9(U d,const Roots& roots,I a,I b,I sign,bs9::Target& target){
  }
  return 0;
 }
+#ifdef FAST9847
+#include "packed.hpp"
+#endif
 int screen9(U d,const Roots& roots,bs9::Target& target){
  if(d%3==0)return 0;I sign=target.sum_sign(d);U low=std::max({zmin,U(cr)+1,canonical_lower(d)});
  // Outside the small exceptional interval, s and z have opposite signs.
- if(low<=zmax){I a=sign>0?-I(zmax):I(low),b=sign>0?-I(low):I(zmax);int rc=interval9(d,roots,a,b,sign,target);if(rc)return rc;}
+ if(low<=zmax){I a=sign>0?-I(zmax):I(low),b=sign>0?-I(low):I(zmax);int rc;
+#ifdef FAST9847
+ if((zmax-low)/d<1000000)rc=packed9(d,roots,low,sign,target);
+ else
+#endif
+ rc=interval9(d,roots,a,b,sign,target);if(rc)return rc;}
  // Preserve all exceptional small-z cases, including equal magnitudes and
  // cubes of the same sign. For positive n and |z|<=cr, n-z^3>=0.
- U top=std::min(zmax,U(cr));if(sign>0&&zmin<=top){int rc=interval9(d,roots,-I(top),-I(zmin),1,target);if(rc)return rc;
+ U top=std::min(zmax,U(cr));if(sign>0&&zmin<=top&&d<=2*n){int rc=interval9(d,roots,-I(top),-I(zmin),1,target);if(rc)return rc;
   U start=std::max(zmin,U(1));if(start<=top)return interval9(d,roots,I(start),I(top),1,target);}
  return 0;
 }

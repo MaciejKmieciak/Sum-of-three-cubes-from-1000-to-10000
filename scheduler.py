@@ -52,8 +52,18 @@ def stage_percent(rec,table):
 EXTERNAL = {921:897652241085754196, 975:897652241085754196}
 REFERENCE = 100_000
 
+def refresh_bs(s):
+    """Discard V11 B-S timing only, including any unfinished timing sample."""
+    if s.get('bs_timing_version')==12:return
+    for key,r in s['pending'].items():
+        if engine(int(key))=='BS':
+            for field in ('probe','clock','rate','samples','last_cpu_seconds'):
+                r.pop(field,None)
+    s['bs_timing_version']=12
+
 def calibrate(s, stopping=lambda:False):
     """Time both expansion boxes independently. Probes never commit coverage."""
+    refresh_bs(s)
     k=Kernel()
     m=REFERENCE
     for key,r in s['pending'].items():

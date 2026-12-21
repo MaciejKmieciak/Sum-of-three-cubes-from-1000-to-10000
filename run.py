@@ -4,12 +4,16 @@ from multiprocessing.connection import wait
 from state import (ROOT,DEFAULT,Path,require,verified,engine,family,bounds,
                    next_goal,open_stage,advance,lock,save,load,validate)
 from kernel import Kernel,FLAG
-from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock
+from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock, refresh_bs
 
 def log(*msg):
     print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),*msg,flush=True)
 
-def report(s,slots,workers,latest,elapsed,table):
+def discoveries_line(discoveries):
+    numbers=', '.join(map(str,discoveries)) or 'none'
+    return f'Discoveries this run ({len(discoveries)})  {numbers}'
+
+def report(s,slots,workers,latest,elapsed,table,discoveries):
     rows=[]
     targets={slot:n for n,slot in slots.items()}
     for slot in range(1,workers+1):
@@ -31,7 +35,7 @@ def report(s,slots,workers,latest,elapsed,table):
         rows.append(f"{prefix} n={n} S{rec['stages']+1:02d} D={D} Z={Z} ~{progress} {cursor}")
     log('PROGRESS','elapsed',round(elapsed),'s','active',len(slots),
         'left',len(s['pending']),'blocks',sum(b for b,_ in latest.values()),
-        '| estimated stage coverage\n'+'\n'.join(rows))
+        '| estimated stage coverage\n'+'\n'.join(rows+[discoveries_line(discoveries)]))
 
 def segment(j,width):
     p=j['p'];end=min(j['b'],p+width-1)
@@ -98,6 +102,8 @@ def serve(folder,workers,config,seconds=None):
     with lock(folder):
         s=load(folder)
         Kernel()
+        refresh_bs(s)
+        discoveries=[]
         active={};latest={};paused=set();slots={}
         table=smooth_table()
         start=time.monotonic();last_save=start;last_report=start
@@ -145,7 +151,8 @@ def serve(folder,workers,config,seconds=None):
                 calibrate(s,lambda:stop)
                 persist()
             fill()
-            if active:report(s,slots,workers,latest,time.monotonic()-start,table)
+            last_report=time.monotonic()
+            if active:report(s,slots,workers,latest,last_report-start,table,discoveries)
             announced=False
             while active:
                 if seconds and time.monotonic()-start>=seconds:stop=True
@@ -165,6 +172,7 @@ def serve(folder,workers,config,seconds=None):
                         if kind=='hit':
                             for solved,t in record_solution(s,n,data).items():
                                 if solved in active:active[solved][2].value=1
+                                discoveries.append(solved)
                                 log('SOLUTION',solved,*t)
                             persist()
                         else:
@@ -181,7 +189,7 @@ def serve(folder,workers,config,seconds=None):
                 now=time.monotonic()
                 if now-last_save>=10:persist()
                 if active and not stop and now-last_report>=30:
-                    report(s,slots,workers,latest,now-start,table)
+                    report(s,slots,workers,latest,now-start,table,discoveries)
                     last_report=now
         finally:
             for _,_,flag in active.values():flag.value=1
@@ -191,6 +199,7 @@ def serve(folder,workers,config,seconds=None):
                 rx.close()
             validate(s);persist()
             for k,fn in old.items():signal.signal(k,fn)
+            log(discoveries_line(discoveries))
             log('SAVED',folder/'state.v4','unresolved',len(s['pending']))
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
