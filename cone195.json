@@ -1,0 +1,26 @@
+{
+  "9847": {
+    "ratio": "10",
+    "min_d": 10000,
+    "min_z": 0,
+    "max_d": null,
+    "max_z": null,
+    "cone": 195
+  },
+  "pair": {
+    "ratio": "10",
+    "min_d": 10000,
+    "min_z": 0,
+    "max_d": null,
+    "max_z": null,
+    "cone": 195
+  },
+  "classic": {
+    "ratio": "10",
+    "min_d": 10000,
+    "min_z": 0,
+    "max_d": null,
+    "max_z": null,
+    "cone": 195
+  }
+}

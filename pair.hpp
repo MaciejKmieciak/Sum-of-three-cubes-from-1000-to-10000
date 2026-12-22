@@ -1,6 +1,6 @@
-// ±2 (mod 9) targets. For a signed sum s=x+y each bit is a necessary
-// local condition, evaluated on a progression of magnitudes u+3*d*i.
-template<int P,int Q=P> struct PairWords {
+// Packed masks for strides 3 and 9. For a signed sum s=x+y each bit is a necessary
+// local condition, evaluated on a progression of magnitudes u+Stride*d*i.
+template<int Stride,int P,int Q=P> struct PairWords {
  U bits[2][P][P]{};
  explicit PairWords(int n) {
   auto cb=[](int x){return ((x*x*x)%Q+Q)%Q;};
@@ -15,7 +15,7 @@ template<int P,int Q=P> struct PairWords {
      U v=0;
      for(int i=0;i<64;i++){
       if(ok[z])v|=U(1)<<i;
-      z=(z+3*(P-s))%P;
+      z=(z+Stride*(P-s))%P;
      }
      bits[neg][d][u]=v;
     }
@@ -24,30 +24,30 @@ template<int P,int Q=P> struct PairWords {
  }
  inline U get(int neg,U d,U u)const{return bits[neg][d%P][u%P];}
 };
-struct PairTarget {
+template<int S> struct PackedTarget {
  U n;
- PairWords<81,243> three;
- PairWords<32> binary;
- PairWords<7> p7;
- PairWords<13> p13;
- PairWords<19> p19;
- PairWords<31> p31;
- PairWords<37> p37;
- PairWords<43> p43;
- PairWords<11> p11;
- PairWords<17> p17;
- PairWords<23> p23;
- PairWords<29> p29;
- // first allowed shift indexed by sign, d mod 81, first magnitude mod 3
- int8_t skip[2][81][3];
- explicit PairTarget(int k):n(k),three(k),binary(k),p7(k),p13(k),p19(k),
+ PairWords<S,81,243> three;
+ PairWords<S,32> binary;
+ PairWords<S,7> p7;
+ PairWords<S,13> p13;
+ PairWords<S,19> p19;
+ PairWords<S,31> p31;
+ PairWords<S,37> p37;
+ PairWords<S,43> p43;
+ PairWords<S,11> p11;
+ PairWords<S,17> p17;
+ PairWords<S,23> p23;
+ PairWords<S,29> p29;
+ // first allowed shift indexed by sign, d mod 81, first magnitude mod S
+ int8_t skip[2][81][S];
+ explicit PackedTarget(int k):n(k),three(k),binary(k),p7(k),p13(k),p19(k),
  p31(k),p37(k),p43(k),p11(k),p17(k),p23(k),p29(k){
-  // With 3 not dividing d, the 27 steps visit the whole class mod 81.
-  for(int neg=0;neg<2;neg++)for(int d=0;d<81;d++)for(int u=0;u<3;u++){
+  // With 3 not dividing d, 81/S steps visit the whole class mod 81.
+  for(int neg=0;neg<2;neg++)for(int d=0;d<81;d++)for(int u=0;u<S;u++){
    auto& shift=skip[neg][d][u];shift=-1;
    if(d%3==0)continue;
-   for(int i=0;i<3;i++)if(three.get(neg,d,u+i*d)){
-     if(shift>=0)throw std::runtime_error("ambiguous mod 3 progression");
+   for(int i=0;i<S;i++)if(three.get(neg,d,u+i*d)){
+     if(shift>=0)throw std::runtime_error("ambiguous packed progression");
      shift=i;
    }
   }
@@ -60,9 +60,10 @@ struct PairTarget {
    return b;
  }
 };
-static PairTarget& pair_target(U n){
- // One native thread and one active target per process.
- static std::unique_ptr<PairTarget> current;
- if(!current||current->n!=n)current=std::make_unique<PairTarget>(n);
+using PairTarget=PackedTarget<3>;
+template<int S> static PackedTarget<S>& packed_target(U n){
+ static std::unique_ptr<PackedTarget<S>> current;
+ if(!current||current->n!=n)current=std::make_unique<PackedTarget<S>>(n);
  return *current;
 }
+static PairTarget& pair_target(U n){return packed_target<3>(n);}

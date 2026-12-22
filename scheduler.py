@@ -1,4 +1,4 @@
-"""V11 scheduling only. No forecast alters the search domain."""
+"""V13 scheduling only. No forecast alters the search domain."""
 import math
 import time
 from functools import lru_cache
@@ -53,17 +53,13 @@ EXTERNAL = {921:897652241085754196, 975:897652241085754196}
 REFERENCE = 100_000
 
 def refresh_timings(s):
-    """Keep timing only for engines unchanged since the saved run."""
-    stale=set()
-    if s.get('bs_timing_version')!=12:stale.add('BS')
-    if s.get('pair_fast_crt_version')!=1:stale.update(('Pair243','Fast9847'))
-    if not stale:return
+    """Archive obsolete samples once, preserving the full search state."""
+    if s.get('timing_version')==13:return
+    history=s.setdefault('timings_before_v13',{})
     for key,r in s['pending'].items():
-        if engine(int(key)) in stale:
-            for field in ('probe','clock','rate','samples','last_cpu_seconds'):
-                r.pop(field,None)
-    s['bs_timing_version']=12
-    s['pair_fast_crt_version']=1
+        old={f:r.pop(f) for f in ('probe','clock','rate','samples','last_cpu_seconds','joint') if f in r}
+        if old:history[key]=old
+    s['timing_version']=13
 
 def calibrate(s, stopping=lambda:False):
     """Time both expansion boxes independently. Probes never commit coverage."""
@@ -82,6 +78,15 @@ def calibrate(s, stopping=lambda:False):
                 times.append(max(1.e-6,time.process_time()-t))
                 if hit:raise ValueError(f'Unexpected calibration hit for {key}: {hit}. Check checkpoint.')
             samples.append(median(times))
+        # Score a two-axis expansion using the measured joint traversal.
+        times=[]
+        for _ in range(3):
+            if stopping():return
+            t=time.process_time()
+            hit,_=k.scan(int(key),1,2*m,0,20*m,1,2*m,split=m,old_z=10*m)
+            times.append(max(1.e-6,time.process_time()-t))
+            if hit:raise ValueError(f'Unexpected joint calibration hit for {key}: {hit}')
+        r['joint']=median(times)
         r['probe']=samples
 
 def effective(s,n,r,goal):
@@ -117,7 +122,10 @@ def estimate(r,goal):
     D,Z=goal
     # Extrapolate native timings linearly in expansion widths.
     a,b=r.get('probe',(.01,.01))
-    return (a*(D-d)+b*(Z-z)/10)/REFERENCE
+    # Apply the joint advantage to the shared fraction of both widths.
+    dx,dy=D-d,(Z-z)/10
+    shared=min(dx,dy) if d else 0
+    return (a*(dx-shared)+b*(dy-shared)+r.get('joint',a+b)*shared)/REFERENCE
 
 def forecasts(s,config):
     groups={}

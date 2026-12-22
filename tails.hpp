@@ -1,4 +1,4 @@
-// Only B-S and Pair243 rule out 3 dividing d. For Fast9847 retain
+// Both ±3 and Pair243 rule out 3 dividing d. For Fast9847 retain
 // prime powers of 3 at the top level and in every recursive branch.
 // table() already includes all admissible 3-powers via roots_for().
 // A branch already contains primes >= bound. Finish using cofactor rows
@@ -13,15 +13,16 @@ int cofactor_tail(U m,const Roots& prefix_roots,U bound,U cap){
  if(first>1)it=std::lower_bound(it,rows.end(),first,[](auto& a,U x){return a.m<x;});
  for(;it!=rows.end()&&it->m<=cap;++it){
   U k=it->m,d=m*k;
-  if(it->largest>=bound||!allowed(d))continue;
+  if(it->largest>=bound||empty_column(d)||!allowed(d))continue;
   if(k==1){int rc=screen(d,prefix_roots);if(rc)return rc;continue;}
   // Solve z=b+m*j with j=(a-b)/m mod k. k<=100000.
-  U r=m%k;
-  U v=inv(r,k);
+  const U reciprocal=reciprocals[k];
+  U r=small_rem(m,k,reciprocal);
+  U v=k<=512 ? inverses[k*(k-1)/2+r] : inv(r,k);
   crt_buffer.clear();
   for(U b:prefix_roots){
-   U bm=b%k;
-   for(U a:it->roots)crt_buffer.push_back(b+m*((a+k-bm)*v%k));
+   U bm=small_rem(b,k,reciprocal);
+   for(U a:it->roots)crt_buffer.push_back(b+m*small_rem((a+k-bm)*v,k,reciprocal));
   }
   int rc=screen(d,crt_buffer);if(rc)return rc;
  }
@@ -32,7 +33,7 @@ int descend_prefix(U m,const Roots& current,U bound,size_t idx){
  U cap=hi/m;
  if(cap<=COFACTOR && (bound>cap || (bound>=11&&cap<=bound*bound)))
   return cofactor_tail(m,current,bound,cap);
- if(m>=lo&&allowed(m)){int rc=screen(m,current);if(rc)return rc;}
+ if(m>=lo&&!empty_column(m)&&allowed(m)){int rc=screen(m,current);if(rc)return rc;}
  if(bound<=2||cap<2)return 0;
  idx=std::upper_bound(small.begin(),small.begin()+idx,cap)-small.begin();
  while(idx){
@@ -55,7 +56,7 @@ int descend_prefix(U m,const Roots& current,U bound,size_t idx){
 int shared_prime(U p){
  if(p==3 && n!=9847)return 0;
  if(p>hi/2){
-  if(!allowed(p))return 0;
+  if(empty_column(p)||!allowed(p))return 0;
   auto t=prime9847(p);
   return t.empty()?0:screen(p,t);
  }

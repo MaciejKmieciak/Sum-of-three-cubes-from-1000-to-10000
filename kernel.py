@@ -10,6 +10,7 @@ U=C.c_uint64
 P=C.POINTER(U)
 FLAG=C.c_uint32
 
+@lru_cache(None)
 def cube_root(n):
     k=0
     while (k+1)**3<=n:k+=1
@@ -26,31 +27,38 @@ def family(n):
     if n%9 in (2,7):return 'pair'
     return 'classic'
 
+@lru_cache(None)
 def engine(n):
     if n==9847:return 'Fast9847'
     if n%9 in (2,7):return 'Pair243'
-    if n%9 in (3,6) and all(n%i**3 for i in range(2,cube_root(n)+1)):return 'BS'
+    if n%9 in (3,6):
+        return 'BS' if all(n%i**3 for i in range(2,cube_root(n)+1)) else 'Packed9'
     return 'V9-generic'
 
 class Kernel:
-    def __init__(self,control=False,flag=None):
+    def __init__(self,flag=None):
         os.environ.pop('CUBES_INTERNAL_PRIME_TABLE',None)
         if sys.byteorder!='little':raise RuntimeError('Use a little-endian Linux CPU')
-        lib=self.lib=C.CDLL(str(ROOT/('control.so' if control else 'search.so')))
-        if (not control and not hasattr(lib,'shared_crt_enabled')) or lib.cubes_native_abi()!=6 or hasattr(lib,'fast9847_enabled')==control:
-            raise RuntimeError('Rebuild native libraries')
-        lib.scan.argtypes=[U]*9+[P,P,C.POINTER(FLAG)]
-        lib.scan.restype=C.c_int
+        lib=self.lib=C.CDLL(str(ROOT/'search.so'))
+        if not hasattr(lib,'shared_crt_enabled') or lib.cubes_native_abi()!=7:
+            raise RuntimeError('Rebuild the V13 native library')
+        lib.scan_region.argtypes=[U]*14+[P,P,C.POINTER(FLAG)]
+        lib.scan_region.restype=C.c_int
         self.flag=flag if flag is not None else FLAG()
         self.ans=(U*6)()
         self.stats=(U*2)()
 
-    def scan(self,n,a,b,l,h,start,end):
+    def scan(self,n,a,b,l,h,start,end,*,split=0,old_z=0,old_c=0,top=None,new_c=0):
+        """Intersect a closed slice with the exact difference of two domains."""
+        if top is None:top=h
         if not (1<=n<=10000 and 1<=a<=b<=LIMIT and 0<=l<=h<=LIMIT
-                and 1<=start<=end<=b and end-start<1048576):
-            raise ValueError((n,a,b,l,h,start,end))
-        rc=self.lib.scan(n,a,b,l,h,cube_root(n),mask27(n%27),start,end,
-                         self.ans,self.stats,C.byref(self.flag))
+                and 1<=start<=end<=b and end-start<1048576
+                and 0<=split<=LIMIT and 0<=old_z<=LIMIT and 0<=top<=LIMIT
+                and 0<=old_c<=LIMIT and old_c*split<=LIMIT and 0<=new_c*b<=LIMIT):
+            raise ValueError((n,a,b,l,h,start,end,split,old_z,old_c,top,new_c))
+        rc=self.lib.scan_region(n,a,b,l,h,cube_root(n),mask27(n%27),start,end,
+                                split,old_z,old_c,top,new_c,
+                                self.ans,self.stats,C.byref(self.flag))
         if rc==2:raise InterruptedError
         if rc not in (0,1):raise RuntimeError(f'native error {rc} for {n} at {start}')
         hit=None
@@ -58,6 +66,8 @@ class Kernel:
             raw=bytes(self.ans)
             hit=[int.from_bytes(raw[i:i+16],'little',signed=True) for i in range(0,48,16)]
             x,y,z=hit
-            if x**3+y**3+z**3!=n or not a<=abs(x+y)<=b or not l<=abs(z)<=h:
+            d,u=abs(x+y),abs(z)
+            if (x**3+y**3+z**3!=n or not a<=d<=b or not l<=u<=h or
+                u>max(top,new_c*d) or (d<=split and u<=max(old_z,old_c*d))):
                 raise ArithmeticError((n,hit))
         return hit,tuple(self.stats)

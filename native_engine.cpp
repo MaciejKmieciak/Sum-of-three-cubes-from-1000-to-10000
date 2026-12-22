@@ -1,4 +1,4 @@
-// V9: canonical Booker–Sutherland CRT search; V8 arithmetic retained.
+// V13: canonical Booker–Sutherland CRT search; V8 arithmetic retained.
 // signed-64-bit search coordinates, exact adaptive-width intermediates.
 // The fast path retains 128-bit reconstruction; large candidates use 256 bits.
 // All progression residues are exact, including when a full cube overflows 128 bits.
@@ -175,8 +175,36 @@ using Callback=int(*)(U,U,const U*,U); // reason: 0 exact Python fallback; 3 enu
 #include "masks.hpp"
 #include "pair.hpp"
 #endif
+// Exact small divisors for the hot CRT loop. floor(2^64/k) underestimates
+// the quotient of a 64-bit x by at most one. k is in [2, COFACTOR].
+static const auto reciprocals=[](){
+ std::vector<U> v(COFACTOR+1);
+ for(U k=2;k<=COFACTOR;++k)v[k]=U((UW(1)<<64)/k);
+ return v;
+}();
+static inline U small_rem(U x,U k,U magic){
+ U r=x-U((UW(x)*magic)>>64)*k;
+ return r>=k?r-k:r;
+}
+static const auto inverses=[](){
+ std::vector<uint16_t> tab(513*512/2);
+ for(U k=2;k<=512;k++)for(U r=1;r<k;r++)
+  if(std::gcd(r,k)==1)tab[k*(k-1)/2+r]=inv(r,k);
+ return tab;
+}();
+// On old moduli intersect the segment with |z| > max(old_z, old_c*d).
+// The new ceiling at each d is max(top, new_c*d). Columns are inclusive.
+// A plain scan has split=0, both slopes zero, and top=clip_hi.
+struct Region {
+ U split=0,old_z=0,old_c=0,top=0,new_c=0,clip_lo=0,clip_hi=0;
+};
 struct Engine{
  U n,lo,hi,zmin,zmax,mask;I cr;const uint8_t* three;Callback cb; U* answer;const uint32_t* stop=nullptr;UW visited=0,positions=0;U ticks=0;
+ Region region{};
+ bool empty_column(U d) const {
+  return region.old_c && d<=region.split && region.old_c>=region.new_c
+      && region.old_c*d>=region.top;
+ }
  bool cancelled() const {return stopped(stop);}
  std::unordered_map<U,Roots> cache; bool enumerate_only=false; bs9::Target* bs_target=nullptr;
  bool allowed(U d){if(!((mask>>(d%27))&1))return false;
@@ -277,10 +305,25 @@ struct Engine{
 #include "pair_search.hpp"
 #endif
  int screen(U d,const Roots&r){
-  ++visited;if(enumerate_only)return cb(d,r.size(),r.data(),3);if(cancelled())return 2;
+  if(enumerate_only)return cb(d,r.size(),r.data(),3);
+  if(cancelled())return 2;
+  zmin=region.clip_lo;
+  if(d<=region.split)zmin=std::max(zmin,1+std::max(region.old_z,region.old_c*d));
+  zmax=std::min(region.clip_hi,std::max(region.top,region.new_c*d));
+  if(zmin>zmax)return 0;
+  ++visited;
 #ifdef FAST9847
-  if(pair)return screen_pair(d,r);
   if(n==9847)return screen9847(d,r);
+  if(pair)return screen_pair(d,r);
+  if(!bs_target->specialized && (n%9==3||n%9==6)){
+   if(d%3==0)return 0;
+   // Non-cube-free ±3: residue and sign still hold, reciprocity is off.
+   I top=I(std::min(U(cr),zmax));
+   if(zmin<=U(top)&&d<=2*n)
+    for(I z=-top;z<=top;z++)if(U(std::abs(z))>=zmin&&exact(d,z))return 1;
+   U low=std::max({zmin,U(cr)+1,canonical_lower(d)});
+   return low<=zmax?packed9(d,r,low,bs_target->sum_sign(d),*bs_target):0;
+  }
 #endif
   if(bs_target&&bs_target->specialized)return screen9(d,r,*bs_target);
   U steps=(zmax-zmin)/d;if(steps>1022)return dense(d,r);U cap=2*steps+4;if(r.size()>100000/cap)return dense(d,r);
@@ -308,7 +351,7 @@ struct Engine{
 #endif
  int prime(U p){if(p==1)return lo<=1&&allowed(1)?screen(1,Roots{0}):0;if(p>hi||(lo+p-1)/p>hi/p)return 0;
 #ifdef FAST9847
-  if(!enumerate_only && (pair || n==9847 || (bs_target && bs_target->specialized)))
+  if(!enumerate_only && (pair || n%9==3 || n%9==6))
    return shared_prime(p);
 #endif
   if(hi/p<=COFACTOR&&(p>hi/p||p>=64)){
@@ -324,12 +367,12 @@ struct Engine{
 // A block only needs smaller factors up to min(p-1,hi/p). Avoid allocating
 // enormous tables for direct high-prime API calls; production maps the stage table.
 static void init_job_primes(U hi,const U* primes,U count){U need=COFACTOR;for(U i=0;i<count;++i){U p=primes[i];if(p>=2&&p<=hi)need=std::max(need,std::min(p-1,hi/p));}init_primes(need*need);}
-extern "C" int cubes_native_abi(){return 6;}
-extern "C" int cubes_native(U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,U* answer,U* stats,const uint32_t* stop){
+extern "C" int cubes_native_abi(){return 7;}
+static int cubes_native(const Region& region,U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,U* answer,U* stats,const uint32_t* stop){
  if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT||zmin>zmax||zmax>Z_LIMIT)return -1;
- try{if(stopped(stop))return 2;init_job_primes(hi,primes,count);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer,stop};int rc=0; e.bs_target=&bs9::target(n);
+ try{if(stopped(stop))return 2;init_job_primes(hi,primes,count);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer,stop};int rc=0; e.region=region; e.bs_target=&bs9::target(n);
 #ifdef FAST9847
-  if(n<=10000&&(n%9==2||n%9==7))e.pair=&pair_target(n);
+  if(n<=10000&&(n%9==2||n%9==7||n==9847))e.pair=&pair_target(n);
 #endif
   try{for(U i=0;i<count;++i){if(e.cancelled()){rc=2;break;}rc=e.prime(primes[i]);if(rc)break;}}catch(const Cancelled&){rc=2;}
   stats[0]=U(std::min(e.visited,UW(UINT64_MAX)));stats[1]=U(std::min(e.positions,UW(UINT64_MAX)));return rc;}catch(...){return -2;}
@@ -364,14 +407,24 @@ extern "C" int pair_shift(U n,int neg,U d,U u){
 }
 #endif
 // Native segmented prime interface. 1 is the special class d=1.
-extern "C" int scan(U n,U lo,U hi,U l,U h,I cr,U mask,U start,U end,
+extern "C" int scan_region(U n,U lo,U hi,U l,U h,I cr,U mask,U start,U end,
+ U split,U old_z,U old_c,U top,U new_c,
  U* answer,U* stats,const uint32_t* stop){
  if(n<1||n>10000||start<1||end<start||end-start>=1048576||end>hi)return -1;
+ if(hi>D_LIMIT||top>Z_LIMIT||old_z>Z_LIMIT||split>D_LIMIT||
+    UW(old_c)*split>Z_LIMIT||UW(new_c)*hi>Z_LIMIT)return -1;
+ if(stopped(stop))return 2;
+ Region region{split,old_z,old_c,top,new_c,l,h};
  static std::vector<U> primes(524300);
  static const auto ones=[](){std::array<uint8_t,6561> m{};m.fill(1);return m;}();
  const int first=start==1;
  primes[0]=1;
  int count=cubes_primes(start,end,primes.data()+first,primes.size()-first);
  if(count<0)return -3;
- return cubes_native(n,lo,hi,l,h,cr,mask,ones.data(),primes.data(),count+first,nullptr,answer,stats,stop);
+ return cubes_native(region,n,lo,hi,l,h,cr,mask,ones.data(),primes.data(),count+first,nullptr,answer,stats,stop);
+}
+
+extern "C" int scan(U n,U lo,U hi,U l,U h,I cr,U mask,U start,U end,
+ U* answer,U* stats,const uint32_t* stop){
+ return scan_region(n,lo,hi,l,h,cr,mask,start,end,0,0,0,h,0,answer,stats,stop);
 }

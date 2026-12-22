@@ -8,6 +8,9 @@ int screen_pair(U d,const Roots& roots){
    for(I z=-top;z<=top;z++)
      if(U(std::abs(z))>=zmin && exact(d,z))return 1;
  }
+ return pair_large(d,roots);
+}
+int pair_large(U d,const Roots& roots){
  U low=std::max({U(cr)+1,zmin,canonical_lower(d)});
  if(low>zmax)return 0;
  U rem=low%d,dm=d%81;

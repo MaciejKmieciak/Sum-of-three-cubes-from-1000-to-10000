@@ -5,6 +5,9 @@ int screen9847(U d,const Roots& roots){
    if(U(std::abs(z))>=zmin && exact(d,z))return 1;
  }
  // |9847-z^3| <= 19108 for |z|<=21, and d divides this nonzero integer.
+ // For 3 not dividing d, z = n-s mod 3 fixes the shift. Reuse
+ // stride-three masks. Keep the original progression for powers of 3.
+ if(d%3)return pair_large(d,roots);
  U low=std::max({U(22),zmin,canonical_lower(d)});
  if(low>zmax)return 0;
  U rem=low%d;

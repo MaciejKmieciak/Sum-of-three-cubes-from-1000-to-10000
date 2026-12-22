@@ -2,8 +2,9 @@
 import argparse,copy,datetime,multiprocessing as mp,signal,time,traceback
 from multiprocessing.connection import wait
 from state import (ROOT,DEFAULT,Path,require,verified,engine,family,bounds,
-                   next_goal,open_stage,advance,lock,save,load,validate)
+                   next_goal,open_stage,lock,save,load,next_job,stage_cone)
 from kernel import Kernel,FLAG
+from segments import plan, commit
 from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock, refresh_timings
 
 def log(*msg):
@@ -27,24 +28,16 @@ def report(s,slots,workers,latest,elapsed,table,discoveries):
             rows.append(f'{prefix} n={n} solved, stopping')
             continue
         D,Z=rec['goal']
-        j=rec['jobs'][0]
+        j=next_job(rec)
         pct=stage_percent(rec,table)
         progress='<0.01%' if 0<pct<.01 else f'{pct:.2f}%'
         cursor=f"p={j['p']}"
+        if rec.get('goal_cone'):cursor+=f" cone={rec['goal_cone']}"
         if j['z']!=j['l']:cursor+=f" z={j['z']}"
         rows.append(f"{prefix} n={n} S{rec['stages']+1:02d} D={D} Z={Z} ~{progress} {cursor}")
     log('PROGRESS','elapsed',round(elapsed),'s','active',len(slots),
         'left',len(s['pending']),'blocks',sum(b for b,_ in latest.values()),
         '| estimated stage coverage\n'+'\n'.join(rows+[discoveries_line(discoveries)]))
-
-def segment(j,width):
-    p=j['p'];end=min(j['b'],p+width-1)
-    if p<=255 or j['z']!=j['l']:end=p
-    # Cap replay for the most expensive early classes. Never slice across primes.
-    h=j['h']
-    if end==p and p in (1,2,3,5,7,11,13,17,19,23,29,31,37,41,43) and j['a']<=100000:
-        h=min(h,j['z']+4_000_000_000*max(1,p)-1)
-    return end,h
 
 def work(n,rec,flag,tx):
     signal.signal(signal.SIGINT,signal.SIG_IGN)
@@ -53,15 +46,17 @@ def work(n,rec,flag,tx):
         native=Kernel(flag=flag)
         blocks=mods=0
         stamp=time.monotonic()
+        parent=mp.parent_process()
         width=1
         while rec['jobs'] and not flag.value:
-            j=rec['jobs'][0]
+            if parent and not parent.is_alive():return
+            j=next_job(rec)
             p=j['p']
             if p>255 and width==1:width=min(1048576,max(1,p//4096))
-            end,h=segment(j,width)
+            seg=plan(rec,width)
             begin=time.monotonic()
             cpu=time.process_time()
-            try:hit,stats=native.scan(n,j['a'],j['b'],j['z'],h,p,end)
+            try:hit,stats=seg.scan(n,native)
             except InterruptedError:
                 if not flag.value:raise
                 break
@@ -73,12 +68,10 @@ def work(n,rec,flag,tx):
             if p>255:
                 factor=max(.5,min(3.,.4/max(.00001,now-begin)))
                 width=min(1048576,max(1,int(width*factor+.5)))
-            if advance(j,end,h):
-                rec['jobs'].pop(0);width=1
+            commit(rec,seg)
             if now-stamp>=3 and rec['jobs']:
                 tx.send(('progress',rec,blocks,mods));stamp=now
         if not rec['jobs']:
-            rec['done']=rec['goal'];rec['goal']=None;rec['stages']+=1
             tx.send(('complete',rec,blocks,mods))
         else:tx.send(('paused',rec,blocks,mods))
     except BaseException:
@@ -127,22 +120,26 @@ def serve(folder,workers,config,seconds=None):
                     goal=next_goal(rec,profile)
                     if goal is None:
                         paused.add(n);log('LIMIT',n,'configured bounds complete');continue
-                    open_stage(rec,goal);dirty=True
+                    open_stage(rec,goal,stage_cone(rec,goal,profile));dirty=True
                 else:
                     for key,x in zip(('max_d','max_z'),rec['goal']):
                         require(profile[key] is None or x<=profile[key],f'Active {n} exceeds {key}. Raise limit to resume.')
+                    ceiling=profile['max_z']
+                    require(ceiling is None or rec.get('goal_cone',0)*rec['goal'][0]<=ceiling,
+                            f'Active extension for {n} exceeds max_z')
                 if 'clock' not in rec:
                     start_clock(rec)
                     dirty=True
                 rx,tx=ctx.Pipe(duplex=False)
                 flag=ctx.RawValue(FLAG,0)
                 proc=ctx.Process(target=work,args=(n,copy.deepcopy(rec),flag,tx),name=f'n-{n}')
-                proc.start();tx.close()
+                try:proc.start()
+                finally:tx.close()
                 active[n]=(proc,rx,flag)
                 latest[n]=(0,0)
                 slots[n]=next(i for i in range(1,workers+1) if i not in slots.values())
-                j=rec['jobs'][0]
-                log('ASSIGN',n,engine(n),f"P={forecast['probability']:.3%} E_CPU_h={forecast['cpu_hours']:.3g} score={forecast['per_hour']:.5g}",'pid',proc.pid,'D/Z',*rec['goal'],'next p',j['p'],'|z|',j['z'])
+                j=next_job(rec)
+                log('ASSIGN',n,engine(n),f"P={forecast['probability']:.3%} E_CPU_h={forecast['cpu_hours']:.3g} score={forecast['per_hour']:.5g}",'pid',proc.pid,'D/Z',*rec['goal'],'cone',rec.get('goal_cone',0),'next p',j['p'],'|z|',j['z'])
             if dirty:persist()
         try:
             log('START','unresolved',len(s['pending']),'workers',workers,'folder',folder.resolve())
@@ -170,18 +167,19 @@ def serve(folder,workers,config,seconds=None):
                     latest[n]=(blocks,mods)
                     if str(n) in s['pending']:
                         if kind=='hit':
-                            for solved,t in record_solution(s,n,data).items():
+                            hits=record_solution(s,n,data)
+                            persist()
+                            for solved,t in hits.items():
                                 if solved in active:active[solved][2].value=1
                                 discoveries.append(solved)
                                 log('SOLUTION',solved,*t)
-                            persist()
                         else:
                             require(kind in ('progress','complete','paused'),'Unknown message')
                             s['pending'][str(n)]=data
                             if kind=='complete':
                                 elapsed_cpu=learn(data)
-                                log('COMPLETED',n,'D/Z',*data['done'],'measured CPU s',round(elapsed_cpu,3))
                                 persist()
+                                log('COMPLETED',n,'D/Z',*data['done'],'cone',data.get('cone',0),'measured CPU s',round(elapsed_cpu,3))
                     if kind!='progress':
                         proc.join();rx.close();del active[n];latest.pop(n);slots.pop(n)
                         if proc.exitcode:raise RuntimeError(f'Worker {n} exit {proc.exitcode}')
@@ -197,7 +195,7 @@ def serve(folder,workers,config,seconds=None):
                 proc.join(3)
                 if proc.is_alive():proc.kill();proc.join()
                 rx.close()
-            validate(s);persist()
+            persist()
             for k,fn in old.items():signal.signal(k,fn)
             log(discoveries_line(discoveries))
             log('SAVED',folder/'state.v4','unresolved',len(s['pending']))
