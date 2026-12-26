@@ -5,7 +5,7 @@
   const fmt=v=>String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statusLabels={solved:'Solved',open:'Unresolved',impossible:'Impossible'};
-  let status='solved',highlight=null,matches=[],toastTimer;
+  let status='solved',highlight=null,matches=[];
   const selectedRanges=new Set(['1001-10000']);
   $('snapshot').textContent=meta.snapshot;
   for (const k of Object.keys(statusLabels)){
@@ -44,7 +44,7 @@
           pieces.push('<strong>Primitive solution:</strong> ('+triple+'). <span class="note-source">'+credit+'</span>');
         }else if(r.primitive_bound){
           pieces.push('No primitive solution through '+fmt(r.primitive_bound)+'.');
-        }else pieces.push('No known primitve solutions.');
+        }
       }
     }
     if(r.rectangle)pieces.push('<span title="Completed rectangle: D = '+fmt(r.rectangle[0])+', Z = '+fmt(r.rectangle[1])+'">Completed search bound.</span>');
@@ -67,8 +67,7 @@
       values+=r.rho==null?'<td class="dash">—</td>':
         '<td class="num" title="Conjectured solution density ρ(n) ≈ '+r.rho+'">'+r.rho.toFixed(6)+'</td>';
     }
-    const copy=r.xyz?'<button type="button" class="copy" data-copy="'+r.n+'" aria-label="Copy solution for '+r.n+'" title="Copy exact triple">⧉ Copy</button>':'';
-    return '<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n"><a href="#n-'+r.n+'">'+fmt(r.n)+'</a></td><td>'+badge(r)+'</td>'+values+'<td class="note">'+note(r)+copy+'</td></tr>';
+    return '<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n"><a href="#n-'+r.n+'">'+fmt(r.n)+'</a></td><td>'+badge(r)+'</td>'+values+'<td class="note">'+note(r)+'</td></tr>';
   }
   function limits(value){
     const t=value.trim().replace(/,/g,'').replace(/[–—]/g,'-');
@@ -133,13 +132,5 @@
   function hash(){const m=location.hash.match(/^#n-(\d+)$/);if(m)jumpTo(+m[1]);}
   window.addEventListener('hashchange',hash);
   document.addEventListener('click',e=>{const anchor=e.target.closest('a[href^="#n-"]');if(anchor&&anchor.hash===location.hash){e.preventDefault();jumpTo(+anchor.hash.slice(3));}});
-  function toast(msg){$('toast').textContent=msg;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2200);}
-  $('rows').addEventListener('click',async e=>{
-    const button=e.target.closest('button[data-copy]');if(!button)return;
-    const r=rows[+button.dataset.copy-1];
-    const equation=r.xyz.map(x=>'('+x+')^3').join(' + ')+' = '+r.n;
-    try{await navigator.clipboard.writeText(equation);toast('Exact equation copied.');}
-    catch{const box=document.createElement('textarea');box.value=equation;box.style.position='fixed';box.style.opacity='0';document.body.appendChild(box);box.select();const ok=document.execCommand('copy');box.remove();toast(ok?'Exact equation copied.':'Copy unavailable; use the CSV instead.');}
-  });
   render();hash();
 })();

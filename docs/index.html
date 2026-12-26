@@ -11,8 +11,8 @@
   // A stale HTML page can still discover a newly deployed catalogue.
   (() => {
     if (!['http:', 'https:'].includes(location.protocol)) return;
-    const currentRelease = '86656abe414440ff1d5cfd4f';
-    const currentBuild = 1798299138355;
+    const currentRelease = '9157fbbf6d64750501e0185e';
+    const currentBuild = 1798299807594;
     let checking = false, lastChecked = 0;
     async function checkForUpdate(force = false) {
       if (checking || (!force && Date.now() - lastChecked < 30000)) return;
@@ -46,16 +46,16 @@
     window.addEventListener('focus', () => checkForUpdate());
   })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=eda0af9a6d964503">
-  <script defer src="data.js?v=cfad1b1867725b2a"></script>
-  <script defer src="app.js?v=3dbcf83e2d3d0d8d"></script>
+  <link rel="stylesheet" href="styles.css?v=3759c4e247699906">
+  <script defer src="data.js?v=48cc757b8f538749"></script>
+  <script defer src="app.js?v=9f87e05abc290683"></script>
 </head>
 <body>
   <a class="skip" href="#catalogue">Skip to catalogue</a>
   <header class="topbar">
     <div class="wrap top-inner">
       <a class="brand" href="#" aria-label="Three Cubes home"><span class="brand-mark" aria-hidden="true">∑</span><span>Three Cubes<span class="brand-sub">AN INTEGER CATALOGUE</span></span></a>
-      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=b94fba9d884aaae5" download><span aria-hidden="true">↓</span> CSV data</a></nav>
+      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=afa1c8615e5b7e0f" download><span aria-hidden="true">↓</span> CSV data</a></nav>
     </div>
   </header>
   <main>
@@ -80,7 +80,7 @@
       <div class="progress-card"><div class="progress-top"><span>Admissible integers represented</span><strong id="percent">—</strong></div><div class="progress-track" role="progressbar" aria-label="Admissible integers represented" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div><div id="progress-description" class="stat-detail"></div></div>
     </section>
     <section class="catalogue wrap" id="catalogue">
-      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>Coordinates are ordered by absolute value. See Notes for additional primitive solutions.</p></div><a class="secondary" href="solutions.csv?v=b94fba9d884aaae5" download>↓ Download all 10,000 rows</a></div>
+      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>Coordinates are ordered by absolute value. See Notes for additional primitive solutions.</p></div><a class="secondary" href="solutions.csv?v=afa1c8615e5b7e0f" download>↓ Download all 10,000 rows</a></div>
       <div class="table-shell">
         <div class="controls">
           <div class="filter-tabs" role="group" aria-label="Filter by status">
@@ -130,7 +130,6 @@
   </main>
   <footer class="footer"><div class="wrap footer-inner"><span>Three Cubes · Integer catalogue 1–10,000</span><a href="#catalogue">Back to catalogue ↑</a></div></footer>
   <a class="back-catalogue" href="#catalogue" id="back-catalogue" hidden>↑ Catalogue filters</a>
-  <div id="toast" role="status" aria-live="polite"></div>
-  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=b94fba9d884aaae5" download>Download the complete CSV instead.</a></div></noscript>
+  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=afa1c8615e5b7e0f" download>Download the complete CSV instead.</a></div></noscript>
 </body>
 </html>
