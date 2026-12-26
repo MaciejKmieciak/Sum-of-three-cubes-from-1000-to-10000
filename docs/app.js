@@ -36,14 +36,23 @@
       const abs=x=>x<0n?-x:x;
       const gcd=(a,b)=>{a=abs(a);b=abs(b);while(b){[a,b]=[b,a%b]}return a;};
       let g=r.xyz.map(BigInt).reduce(gcd,0n);
-      if(g>1n)pieces.push('Nonprimitive (gcd = '+fmt(g)+').');
+      if(g>1n){
+        pieces.push('Nonprimitive (gcd = '+fmt(g)+').');
+        if(r.primitive_xyz){
+          const triple=r.primitive_xyz.map(fmt).join(', ');
+          const credit=r.primitive_url?'<a href="'+esc(r.primitive_url)+'" target="_blank" rel="noopener">'+esc(r.primitive_source)+' ↗</a>':esc(r.primitive_source);
+          pieces.push('<strong>Primitive solution:</strong> ('+triple+'). <span class="note-source">'+credit+'</span>');
+        }else if(r.primitive_bound){
+          pieces.push('No primitive solution through '+fmt(r.primitive_bound)+'.');
+        }else pieces.push('No known primitve solutions.');
+      }
     }
     if(r.rectangle)pieces.push('<span title="Completed rectangle: D = '+fmt(r.rectangle[0])+', Z = '+fmt(r.rectangle[1])+'">Completed search bound.</span>');
     const src=r.source&&!hiddenNoteSources.has(r.source)?(r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+' ↗</a>':esc(r.source)):'';
     return '<span class="note-main">'+pieces.join(' ')+(src?' <span class="note-source">'+src+'</span>':'')+'</span>';
   }
 
-  const showDensity=()=>status==='open'||status==='all';
+  const showDensity=()=>status!=='impossible';
   function rowHtml(r){
     let values;
     if(r.status==='solved'){

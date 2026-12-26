@@ -11,8 +11,8 @@
   // A stale HTML page can still discover a newly deployed catalogue.
   (() => {
     if (!['http:', 'https:'].includes(location.protocol)) return;
-    const currentRelease = '5531da3bb61ebd047d8b96e2';
-    const currentBuild = 1798288597943;
+    const currentRelease = '86656abe414440ff1d5cfd4f';
+    const currentBuild = 1798299138355;
     let checking = false, lastChecked = 0;
     async function checkForUpdate(force = false) {
       if (checking || (!force && Date.now() - lastChecked < 30000)) return;
@@ -47,15 +47,15 @@
   })();
   </script>
   <link rel="stylesheet" href="styles.css?v=eda0af9a6d964503">
-  <script defer src="data.js?v=53d400ec43a97704"></script>
-  <script defer src="app.js?v=57c3a3ec6d9014e9"></script>
+  <script defer src="data.js?v=cfad1b1867725b2a"></script>
+  <script defer src="app.js?v=3dbcf83e2d3d0d8d"></script>
 </head>
 <body>
   <a class="skip" href="#catalogue">Skip to catalogue</a>
   <header class="topbar">
     <div class="wrap top-inner">
       <a class="brand" href="#" aria-label="Three Cubes home"><span class="brand-mark" aria-hidden="true">∑</span><span>Three Cubes<span class="brand-sub">AN INTEGER CATALOGUE</span></span></a>
-      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=cec49365017d47cf" download><span aria-hidden="true">↓</span> CSV data</a></nav>
+      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=b94fba9d884aaae5" download><span aria-hidden="true">↓</span> CSV data</a></nav>
     </div>
   </header>
   <main>
@@ -80,7 +80,7 @@
       <div class="progress-card"><div class="progress-top"><span>Admissible integers represented</span><strong id="percent">—</strong></div><div class="progress-track" role="progressbar" aria-label="Admissible integers represented" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div><div id="progress-description" class="stat-detail"></div></div>
     </section>
     <section class="catalogue wrap" id="catalogue">
-      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>One verified representative per solved integer, ordered by absolute coordinate size.</p></div><a class="secondary" href="solutions.csv?v=cec49365017d47cf" download>↓ Download all 10,000 rows</a></div>
+      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>Coordinates are ordered by absolute value. See Notes for additional primitive solutions.</p></div><a class="secondary" href="solutions.csv?v=b94fba9d884aaae5" download>↓ Download all 10,000 rows</a></div>
       <div class="table-shell">
         <div class="controls">
           <div class="filter-tabs" role="group" aria-label="Filter by status">
@@ -114,8 +114,8 @@
         </div>
       </div>
       <p class="table-footnote">Solution size (height) <i>H</i> = max(|<i>x</i>|, |<i>y</i>|, |<i>z</i>|). “No solution through” is a finite searched-height statement, not a proof of global impossibility. Displayed triples are not asserted to be minimal.</p>
-      <p class="table-footnote"><strong>Conjectured solution density ρ(n)</strong> estimates how quickly the number of solutions grows with height. Counting permutations once, the conjectured leading term is ρ(n) ln H. For the same increase in log height, a larger ρ(n) predicts more solutions on average.</p>
-      <p class="table-footnote">The estimates follow <a href="https://arxiv.org/abs/2007.01209">Booker &amp; Sutherland, §2.1</a>. We use the search project’s density estimates when available and a tapered product over primes up to 10 million for other unresolved targets. The table rounds to six decimals. Sorting and CSV export use the unrounded estimates.</p>
+      <p class="table-footnote"><strong>Conjectured solution density ρ(n)</strong> estimates how quickly the number of solutions grows with height. For noncubes, counting permutations once, the conjectured leading term is ρ(n) ln H. For the same increase in log height, a larger ρ(n) predicts more solutions on average. For perfect cubes the displayed finite product is only a comparison value. The family (a, t, −t) already gives linearly many solutions for a³.</p>
+      <p class="table-footnote">The estimates follow <a href="https://arxiv.org/abs/2007.01209">Booker &amp; Sutherland, §2.1</a>. We use the search project’s density estimates when available and a tapered product over primes up to 10 million for all remaining admissible targets. The table rounds to six decimals. Sorting and CSV export use the unrounded estimates.</p>
     </section>
     <section class="method wrap" id="method">
       <div class="eyebrow">ABOUT THE DATA</div>
@@ -123,14 +123,14 @@
       <div class="method-grid">
         <article class="method-card"><h3>Why 4 and 5 are impossible</h3><p>Every integer cube is congruent to −1, 0 or 1 modulo 9. The sum of three such residues cannot be 4 or 5 modulo 9. These entries are impossible at any height.</p><div class="residue-list" aria-label="Residues modulo 9: impossible 4 and 5"><span>0</span><span>1</span><span>2</span><span>3</span><span class="blocked">4</span><span class="blocked">5</span><span>6</span><span>7</span><span>8</span></div></article>
         <article class="method-card"><h3>What a search bound means</h3><p>The project uses <i>d</i> = |<i>x</i> + <i>y</i>| and the smallest-coordinate bound <i>Z</i>. Published height bounds are computed from completed rectangles only; partially searched strips are not counted as complete. For the seven unresolved targets below 1,000, we compute the height limit from the 2020 Charity Engine search reported by <a href="https://arxiv.org/abs/2007.01209" target="_blank" rel="noopener">Booker &amp; Sutherland (2021), §5</a>. That search used <i>Z</i> = 10<sup>19</sup> and <i>D</i> = ⌊<i>Z</i>/54⌋. The limit on <i>d</i> makes the complete height smaller than <i>Z</i>.</p><p id="checkpoint-copy" class="small-muted"></p></article>
-        <article class="method-card"><h3>Cube multiples</h3><p>If <i>m</i> has a solution (<i>a</i>, <i>b</i>, <i>c</i>), then <i>g</i><sup>3</sup><i>m</i> has the solution (<i>ga</i>, <i>gb</i>, <i>gc</i>). Notes identify the largest cube divisor and link to the base integer. An unresolved base does not prohibit a primitive solution for its multiple.</p><a class="example-link" href="#n-8160">8,160 = 2³ × 1,020 <span>↗</span></a></article>
-        <article class="method-card"><h3>Sources &amp; verification</h3><ul><li>Verified project solutions and completed search bounds for each target. Imported seed representations carry individual published-source credits in the Notes column.</li><li>Direct integer enumeration (H ≤ 2,000) and <a href="https://www.asahi-net.or.jp/~KC2H-MSM/mathland/math04/matb0100.htm" target="_blank" rel="noopener">Hisanori Mishima’s tables</a> (per-row links).</li><li><a href="https://wwwuser.gwdguser.de/~jjahnel/Arbeiten/Liste/threecubes_20070419.txt" target="_blank" rel="noopener">Elsenhans &amp; Jahnel’s published data</a> and <a href="https://arxiv.org/abs/2007.01209" target="_blank" rel="noopener">Booker &amp; Sutherland, <i>On a question of Mordell</i></a>.</li></ul><p>Every coordinate is stored as a decimal string, verified using exact arbitrary-precision integers. One smallest-height representative among imported or derived triples is shown; the catalogue is not an exhaustive list of every possible representation.</p></article>
+        <article class="method-card"><h3>Cube multiples</h3><p>If <i>m</i> has a solution (<i>a</i>, <i>b</i>, <i>c</i>), then <i>g</i><sup>3</sup><i>m</i> has the solution (<i>ga</i>, <i>gb</i>, <i>gc</i>). Notes identify the largest cube divisor and link to the base integer. A primitive triple has gcd(|x|, |y|, |z|) = 1. When the main triple is nonprimitive, Notes shows a known primitive triple or the best recorded search limit for that integer. A missing limit means the available records give no complete height.</p><a class="example-link" href="#n-8160">8,160 = 2³ × 1,020 <span>↗</span></a></article>
+        <article class="method-card"><h3>Sources &amp; verification</h3><ul><li>Verified project solutions and completed search bounds for each target. Imported seed representations carry individual published-source credits in the Notes column.</li><li>Direct integer enumeration (H ≤ 2,000) and <a href="https://www.asahi-net.or.jp/~KC2H-MSM/mathland/math04/matb0100.htm" target="_blank" rel="noopener">Hisanori Mishima’s tables</a> (per-row links).</li><li><a href="https://wwwuser.gwdguser.de/~jjahnel/Arbeiten/Liste/threecubes_20070419.txt" target="_blank" rel="noopener">Elsenhans &amp; Jahnel’s published data</a> and <a href="https://arxiv.org/abs/2007.01209" target="_blank" rel="noopener">Booker &amp; Sutherland, <i>On a question of Mordell</i></a>.</li></ul><p>Every coordinate is stored as a decimal string, verified using exact arbitrary-precision integers. The main columns show a smallest-height representative among imported or scaled triples; the catalogue is not an exhaustive list of every possible representation.</p></article>
       </div>
     </section>
   </main>
   <footer class="footer"><div class="wrap footer-inner"><span>Three Cubes · Integer catalogue 1–10,000</span><a href="#catalogue">Back to catalogue ↑</a></div></footer>
   <a class="back-catalogue" href="#catalogue" id="back-catalogue" hidden>↑ Catalogue filters</a>
   <div id="toast" role="status" aria-live="polite"></div>
-  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=cec49365017d47cf" download>Download the complete CSV instead.</a></div></noscript>
+  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=b94fba9d884aaae5" download>Download the complete CSV instead.</a></div></noscript>
 </body>
 </html>
