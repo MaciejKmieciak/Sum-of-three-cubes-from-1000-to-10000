@@ -23,6 +23,9 @@ class Segment:
                       split=self.split,old_z=self.old_z,old_c=self.old_c,
                       top=self.top,new_c=self.new_c)
 
+def slice_width(a,p):
+    return 4_000_000_000*p if a==1 and p<=43 else None
+
 def plan(r,width):
     """Keep distinct V4 box cursors, fusing only aligned complete prime classes."""
     require(1<=width<=1048576,'Invalid prime width')
@@ -52,8 +55,8 @@ def plan(r,width):
     # In early prime classes advance exactly one slice of one box at a time.
     # A partial slice has a real absolute z cursor. The last slice includes
     # the entire optional extension above Z before the prime is committed.
-    if len(indices)==1 and a==1 and p<=43:
-        cursor_top=min(Z,l+4_000_000_000*p-1)
+    if len(indices)==1 and (step:=slice_width(a,p)):
+        cursor_top=min(Z,l+step-1)
     h=max(Z,new_c*b) if cursor_top==Z else cursor_top
     return Segment(indices,a,b,l,h,p,end,cursor_top,d,max(0,z),old_c,Z,new_c)
 

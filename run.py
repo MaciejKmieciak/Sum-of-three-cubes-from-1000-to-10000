@@ -1,20 +1,60 @@
 """One persistent search process per selected target. Only the parent writes state."""
-import argparse,copy,datetime,multiprocessing as mp,signal,time,traceback
+import shutil,argparse,copy,datetime,multiprocessing as mp,signal,time,traceback
 from multiprocessing.connection import wait
 from state import (ROOT,DEFAULT,Path,require,verified,engine,family,bounds,
                    next_goal,open_stage,lock,save,load,next_job,stage_cone)
 from kernel import Kernel,FLAG
-from segments import plan, commit
+from segments import plan, commit, slice_width
 from scheduler import smooth_table, stage_percent, forecasts, calibrate, learn, start_clock, refresh_timings
 
 def log(*msg):
     print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),*msg,flush=True)
 
-def discoveries_line(discoveries):
-    numbers=', '.join(map(str,discoveries)) or 'none'
-    return f'Discoveries this run ({len(discoveries)})  {numbers}'
+def equation(n,xyz):
+    x,y,z=xyz
+    terms=''.join(f" {'-' if v<0 else '+'} {abs(v)}^3" for v in (y,z))
+    return f'{n} = {x}^3{terms}'
 
-def report(s,slots,workers,latest,elapsed,table,discoveries):
+def discoveries_line(discoveries):
+    header=f'Discoveries this run ({len(discoveries)}):'
+    if not discoveries:return header+' none'
+    return '\n'.join([header]+[equation(n,t) for n,t in discoveries.items()])
+
+def queue_line(s,slots,paused,config):
+    for n in forecasts(s,config):
+        if n in slots or n in paused:continue
+        goal=next_goal(s['pending'][str(n)],config[family(n)])
+        if goal is not None:
+            D,Z=goal
+            return f'Next in queue: n={n} D={D:,} Z={Z:,}'
+    return 'Next in queue: none'
+
+def worker_line(slot,n,rec,table,columns):
+    D,Z=rec['goal']
+    j=next_job(rec)
+    pct=stage_percent(rec,table)
+    progress='<0.01%' if 0<pct<.01 else f'{pct:.2f}%'
+    left=f'W{slot:02d} n={n} ~{progress}'
+    cone=f" cone={rec['goal_cone']}" if rec.get('goal_cone') else ''
+    right=f'D={D:,} Z={Z:,}{cone}'
+    p=j['p']
+    step=slice_width(j['a'],p)
+    span=j['h']-j['l']+1
+    if step and span>step:
+        offset=j['z']-j['l']
+        total=(span+step-1)//step
+        percent=f'{100*offset/span:.2f}%'.replace('.',',')
+        detail=f'{percent} {offset//step}/{total}'
+        labels=[f'(current prime class: {detail})',f'(p={p} {detail})',f'p{p} {detail}',detail]
+    else:
+        labels=[f'p={p}','']
+    for label in labels:
+        line=' '.join(filter(None,(left,label,right)))
+        if len(line)<=columns:return line
+    return line.replace(f'{D:,} Z={Z:,}',f'{D} Z={Z}')
+
+def report(s,slots,workers,latest,elapsed,table,discoveries,config,paused):
+    columns=shutil.get_terminal_size((120,24)).columns
     rows=[]
     targets={slot:n for n,slot in slots.items()}
     for slot in range(1,workers+1):
@@ -27,14 +67,8 @@ def report(s,slots,workers,latest,elapsed,table,discoveries):
         if rec is None:
             rows.append(f'{prefix} n={n} solved, stopping')
             continue
-        D,Z=rec['goal']
-        j=next_job(rec)
-        pct=stage_percent(rec,table)
-        progress='<0.01%' if 0<pct<.01 else f'{pct:.2f}%'
-        cursor=f"p={j['p']}"
-        if rec.get('goal_cone'):cursor+=f" cone={rec['goal_cone']}"
-        if j['z']!=j['l']:cursor+=f" z={j['z']}"
-        rows.append(f"{prefix} n={n} S{rec['stages']+1:02d} D={D} Z={Z} ~{progress} {cursor}")
+        rows.append(worker_line(slot,n,rec,table,columns))
+    rows.append(queue_line(s,slots,paused,config))
     log('PROGRESS','elapsed',round(elapsed),'s','active',len(slots),
         'left',len(s['pending']),'blocks',sum(b for b,_ in latest.values()),
         '| estimated stage coverage\n'+'\n'.join(rows+[discoveries_line(discoveries)]))
@@ -96,7 +130,7 @@ def serve(folder,workers,config,seconds=None):
         s=load(folder)
         Kernel()
         refresh_timings(s)
-        discoveries=[]
+        discoveries={}
         active={};latest={};paused=set();slots={}
         table=smooth_table()
         start=time.monotonic();last_save=start;last_report=start
@@ -149,7 +183,7 @@ def serve(folder,workers,config,seconds=None):
                 persist()
             fill()
             last_report=time.monotonic()
-            if active:report(s,slots,workers,latest,last_report-start,table,discoveries)
+            if active:report(s,slots,workers,latest,last_report-start,table,discoveries,config,paused)
             announced=False
             while active:
                 if seconds and time.monotonic()-start>=seconds:stop=True
@@ -171,8 +205,8 @@ def serve(folder,workers,config,seconds=None):
                             persist()
                             for solved,t in hits.items():
                                 if solved in active:active[solved][2].value=1
-                                discoveries.append(solved)
-                                log('SOLUTION',solved,*t)
+                                discoveries[solved]=t
+                                log('SOLUTION',equation(solved,t))
                         else:
                             require(kind in ('progress','complete','paused'),'Unknown message')
                             s['pending'][str(n)]=data
@@ -187,7 +221,7 @@ def serve(folder,workers,config,seconds=None):
                 now=time.monotonic()
                 if now-last_save>=10:persist()
                 if active and not stop and now-last_report>=30:
-                    report(s,slots,workers,latest,now-start,table,discoveries)
+                    report(s,slots,workers,latest,now-start,table,discoveries,config,paused)
                     last_report=now
         finally:
             for _,_,flag in active.values():flag.value=1
