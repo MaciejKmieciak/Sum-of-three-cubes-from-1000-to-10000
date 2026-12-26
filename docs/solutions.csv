@@ -1066,7 +1066,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 1065,solved,10,4,1,10,,,,Project archive,,"1,065 ≡ 3 (mod 9).",
 1066,impossible,,,,,,,,,,"1,066 ≡ 4 (mod 9).",
 1067,impossible,,,,,,,,,,"1,067 ≡ 5 (mod 9).",
-1068,open,,,,,3252982796986,,,Project checkpoint,,"1,068 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0364006676628095
+1068,open,,,,,6505965593967,,,Project checkpoint,,"1,068 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0364006676628095
 1069,solved,21,-16,-16,21,,,,Project archive,,"1,069 ≡ 7 (mod 9).",
 1070,solved,9,6,5,9,,,,Project archive,,"1,070 ≡ 8 (mod 9).",
 1071,solved,8,7,6,8,,,,Project archive,,"1,071 ≡ 0 (mod 9).",
@@ -1900,7 +1900,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 1899,solved,16,-13,0,16,,,,Project archive,,"1,899 ≡ 0 (mod 9).",
 1900,solved,16,-13,1,16,,,,Project archive,,"1,900 ≡ 1 (mod 9).",
 1901,solved,13,-8,6,13,,,,Project archive,,"1,901 ≡ 2 (mod 9).",
-1902,open,,,,,3252982796986,,,Project checkpoint,,"1,902 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0388854182510808
+1902,open,,,,,6505965593967,,,Project checkpoint,,"1,902 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0388854182510808
 1903,impossible,,,,,,,,,,"1,903 ≡ 4 (mod 9).",
 1904,impossible,,,,,,238,2,,,"1,904 ≡ 5 (mod 9).",
 1905,solved,29,-25,-19,29,,,,Project archive,,"1,905 ≡ 6 (mod 9).",
@@ -2332,7 +2332,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 2331,solved,11,10,0,11,,,,Project archive,,"2,331 ≡ 0 (mod 9).",
 2332,solved,11,10,1,11,,,,Project archive,,"2,332 ≡ 1 (mod 9).",
 2333,solved,-26,22,21,26,,,,Project archive,,"2,333 ≡ 2 (mod 9).",
-2334,open,,,,,3252982796986,,,Project checkpoint,,"2,334 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0370054861326263
+2334,open,,,,,6505965593967,,,Project checkpoint,,"2,334 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0370054861326263
 2335,impossible,,,,,,,,,,"2,335 ≡ 4 (mod 9).",
 2336,impossible,,,,,,292,2,,,"2,336 ≡ 5 (mod 9).",
 2337,solved,14,-7,-4,14,,,,Project archive,,"2,337 ≡ 6 (mod 9).",
@@ -2368,7 +2368,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 2367,solved,15,-10,-2,15,,,,Project archive,,"2,367 ≡ 0 (mod 9).",
 2368,solved,16,-12,0,16,,37,4,Project archive,,"2,368 ≡ 1 (mod 9). 2368 = 4³ × 37. A solution of 37 scales by 4. Nonprimitive; gcd = 4.",
 2369,solved,16,-12,1,16,,,,Project archive,,"2,369 ≡ 2 (mod 9).",
-2370,open,,,,,3252982796986,,,Project checkpoint,,"2,370 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0393464879511437
+2370,open,,,,,6505965593967,,,Project checkpoint,,"2,370 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0393464879511437
 2371,impossible,,,,,,,,,,"2,371 ≡ 4 (mod 9).",
 2372,impossible,,,,,,,,,,"2,372 ≡ 5 (mod 9).",
 2373,solved,17,-13,-7,17,,,,Project archive,,"2,373 ≡ 6 (mod 9).",
@@ -2884,7 +2884,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 2883,solved,13,7,7,13,,,,Project archive,,"2,883 ≡ 3 (mod 9).",
 2884,impossible,,,,,,,,,,"2,884 ≡ 4 (mod 9).",
 2885,impossible,,,,,,,,,,"2,885 ≡ 5 (mod 9).",
-2886,open,,,,,1626491398495,,,Project checkpoint,,"2,886 ≡ 6 (mod 9). Completed rectangle D = 335544320000, Z = 2852126720000.",0.0233990309064584
+2886,open,,,,,3252982796986,,,Project checkpoint,,"2,886 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0233990309064584
 2887,solved,15,-10,8,15,,,,Project archive,,"2,887 ≡ 7 (mod 9).",
 2888,solved,19,-16,5,19,,361,2,Project archive,,"2,888 ≡ 8 (mod 9). 2888 = 2³ × 361. A solution of 361 scales by 2.",
 2889,solved,153,-144,-84,153,,107,3,Project archive,,"2,889 ≡ 0 (mod 9). 2889 = 3³ × 107. A solution of 107 scales by 3. Nonprimitive; gcd = 3.",
@@ -3235,7 +3235,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 3234,solved,-266,241,169,266,,,,Project archive,,"3,234 ≡ 3 (mod 9).",
 3235,impossible,,,,,,,,,,"3,235 ≡ 4 (mod 9).",
 3236,impossible,,,,,,,,,,"3,236 ≡ 5 (mod 9).",
-3237,open,,,,,3252982796986,,,Project checkpoint,,"3,237 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.048274243135665
+3237,open,,,,,6505965593967,,,Project checkpoint,,"3,237 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.048274243135665
 3238,solved,-43,41,24,43,,,,Project archive,,"3,238 ≡ 7 (mod 9).",
 3239,solved,17,-11,-7,17,,,,Project archive,,"3,239 ≡ 8 (mod 9).",
 3240,solved,12,12,-6,12,,15,6,Project archive,,"3,240 ≡ 0 (mod 9). 3240 = 6³ × 15. A solution of 15 scales by 6. Nonprimitive; gcd = 6.",
@@ -3628,7 +3628,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 3627,solved,16,-13,12,16,,,,Project archive,,"3,627 ≡ 0 (mod 9).",
 3628,solved,16,-7,-5,16,,,,Project archive,,"3,628 ≡ 1 (mod 9).",
 3629,solved,-125,121,57,125,,,,Project archive,,"3,629 ≡ 2 (mod 9).",
-3630,open,,,,,3252982796986,,,Project checkpoint,,"3,630 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0383501211361319
+3630,open,,,,,6505965593967,,,Project checkpoint,,"3,630 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0383501211361319
 3631,impossible,,,,,,,,,,"3,631 ≡ 4 (mod 9).",
 3632,impossible,,,,,,454,2,,,"3,632 ≡ 5 (mod 9).",
 3633,solved,13289,-10948,-10114,13289,,,,Project archive,,"3,633 ≡ 6 (mod 9).",
@@ -3928,7 +3928,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 3927,solved,16,-8,7,16,,,,Project archive,,"3,927 ≡ 3 (mod 9).",
 3928,impossible,,,,,,491,2,,,"3,928 ≡ 4 (mod 9).",
 3929,impossible,,,,,,,,,,"3,929 ≡ 5 (mod 9).",
-3930,open,,,,,3252982796986,,,Project checkpoint,,"3,930 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0358698446825634
+3930,open,,,,,6505965593967,,,Project checkpoint,,"3,930 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0358698446825634
 3931,solved,20,-16,3,20,,,,Project archive,,"3,931 ≡ 7 (mod 9).",
 3932,solved,516855,-494923,-256326,516855,,,,Project archive,,"3,932 ≡ 8 (mod 9).",
 3933,solved,13,12,2,13,,,,Project archive,,"3,933 ≡ 0 (mod 9).",
@@ -3979,7 +3979,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 3978,solved,18,-13,7,18,,,,Project archive,,"3,978 ≡ 0 (mod 9).",
 3979,solved,15,9,-5,15,,,,Project archive,,"3,979 ≡ 1 (mod 9).",
 3980,solved,-2370909,2028808,1707313,2370909,,,,Project archive,,"3,980 ≡ 2 (mod 9).",
-3981,open,,,,,3252982796986,,,Project checkpoint,,"3,981 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0506022041714561
+3981,open,,,,,6505965593967,,,Project checkpoint,,"3,981 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0506022041714561
 3982,impossible,,,,,,,,,,"3,982 ≡ 4 (mod 9).",
 3983,impossible,,,,,,,,,,"3,983 ≡ 5 (mod 9).",
 3984,solved,2474,-2224,-1606,2474,,498,2,Project archive,,"3,984 ≡ 6 (mod 9). 3984 = 2³ × 498. A solution of 498 scales by 2. Nonprimitive; gcd = 2.",
@@ -4258,7 +4258,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 4257,solved,13,11,9,13,,,,Project archive,,"4,257 ≡ 0 (mod 9).",
 4258,solved,11443300,-9743811,-8307771,11443300,,,,Project archive,,"4,258 ≡ 1 (mod 9).",
 4259,solved,67,-59,-45,67,,,,Project archive,,"4,259 ≡ 2 (mod 9).",
-4260,open,,,,,3252982796986,,,Project checkpoint,,"4,260 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0363240763331324
+4260,open,,,,,6505965593967,,,Project checkpoint,,"4,260 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0363240763331324
 4261,impossible,,,,,,,,,,"4,261 ≡ 4 (mod 9).",
 4262,impossible,,,,,,,,,,"4,262 ≡ 5 (mod 9).",
 4263,solved,23,-22,14,23,,,,Project archive,,"4,263 ≡ 6 (mod 9).",
@@ -4810,7 +4810,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 4809,solved,-32,28,25,32,,,,Project archive,,"4,809 ≡ 3 (mod 9).",
 4810,impossible,,,,,,,,,,"4,810 ≡ 4 (mod 9).",
 4811,impossible,,,,,,,,,,"4,811 ≡ 5 (mod 9).",
-4812,open,,,,,3252982796986,,,Project checkpoint,,"4,812 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0413664301855644
+4812,open,,,,,6505965593967,,,Project checkpoint,,"4,812 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0413664301855644
 4813,solved,-2536,2357,1476,2536,,,,Project archive,,"4,813 ≡ 7 (mod 9).",
 4814,solved,-39,38,21,39,,,,Project archive,,"4,814 ≡ 8 (mod 9).",
 4815,solved,14,12,7,14,,,,Project archive,,"4,815 ≡ 0 (mod 9).",
@@ -4945,7 +4945,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 4944,solved,-31297586,30870550,10737160,31297586,,618,2,Project archive,,"4,944 ≡ 3 (mod 9). 4944 = 2³ × 618. A solution of 618 scales by 2. Nonprimitive; gcd = 2.",
 4945,impossible,,,,,,,,,,"4,945 ≡ 4 (mod 9).",
 4946,impossible,,,,,,,,,,"4,946 ≡ 5 (mod 9).",
-4947,open,,,,,6505965593967,,,Project checkpoint,,"4,947 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.153987297934047
+4947,open,,,,,13011931187929,,,Project checkpoint,,"4,947 ≡ 6 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.153987297934047
 4948,solved,17,3,2,17,,,,Project archive,,"4,948 ≡ 7 (mod 9).",
 4949,solved,14,13,2,14,,,,Project archive,,"4,949 ≡ 8 (mod 9).",
 4950,solved,16,9,5,16,,,,Project archive,,"4,950 ≡ 0 (mod 9).",
@@ -5188,7 +5188,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 5187,solved,247,-245,-71,247,,,,Project archive,,"5,187 ≡ 3 (mod 9).",
 5188,impossible,,,,,,,,,,"5,188 ≡ 4 (mod 9).",
 5189,impossible,,,,,,,,,,"5,189 ≡ 5 (mod 9).",
-5190,open,,,,,3252982796986,,,Project checkpoint,,"5,190 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.040624614027812
+5190,open,,,,,6505965593967,,,Project checkpoint,,"5,190 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.040624614027812
 5191,solved,-51,41,41,51,,,,Project archive,,"5,191 ≡ 7 (mod 9).",
 5192,solved,17,7,-4,17,,649,2,Project archive,,"5,192 ≡ 8 (mod 9). 5192 = 2³ × 649. A solution of 649 scales by 2.",
 5193,solved,17,6,4,17,,,,Project archive,,"5,193 ≡ 0 (mod 9).",
@@ -5887,7 +5887,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 5886,solved,17,10,-3,17,,218,3,Project archive,,"5,886 ≡ 0 (mod 9). 5886 = 3³ × 218. A solution of 218 scales by 3.",
 5887,solved,21,-15,1,21,,,,Project archive,,"5,887 ≡ 1 (mod 9).",
 5888,solved,16,12,4,16,,92,4,Project archive,,"5,888 ≡ 2 (mod 9). 5888 = 4³ × 92. A solution of 92 scales by 4. Nonprimitive; gcd = 4.",
-5889,open,,,,,6505965593967,,,Project checkpoint,,"5,889 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.167995128504093
+5889,open,,,,,13011931187929,,,Project checkpoint,,"5,889 ≡ 3 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.167995128504093
 5890,impossible,,,,,,,,,,"5,890 ≡ 4 (mod 9).",
 5891,impossible,,,,,,,,,,"5,891 ≡ 5 (mod 9).",
 5892,solved,-345289,345197,32042,345289,,,,Project archive,,"5,892 ≡ 6 (mod 9).",
@@ -6232,7 +6232,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6231,solved,-1541,1471,781,1541,,,,Project archive,,"6,231 ≡ 3 (mod 9).",
 6232,impossible,,,,,,779,2,,,"6,232 ≡ 4 (mod 9).",
 6233,impossible,,,,,,,,,,"6,233 ≡ 5 (mod 9).",
-6234,open,,,,,3252982796986,,,Project checkpoint,,"6,234 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.03859612462231
+6234,open,,,,,6505965593967,,,Project checkpoint,,"6,234 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.03859612462231
 6235,solved,-9451159,9355829,2935245,9451159,,,,Project archive,,"6,235 ≡ 7 (mod 9).",
 6236,solved,17,11,-2,17,,,,Project archive,,"6,236 ≡ 8 (mod 9).",
 6237,solved,-56,54,29,56,,231,3,Project archive,,"6,237 ≡ 0 (mod 9). 6237 = 3³ × 231. A solution of 231 scales by 3.",
@@ -6247,7 +6247,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6246,solved,43,-40,-21,43,,,,Project archive,,"6,246 ≡ 0 (mod 9).",
 6247,solved,22,-17,8,22,,,,Project archive,,"6,247 ≡ 1 (mod 9).",
 6248,solved,-53,45,40,53,,781,2,Project archive,,"6,248 ≡ 2 (mod 9). 6248 = 2³ × 781. A solution of 781 scales by 2.",
-6249,open,,,,,3252982796986,,,Project checkpoint,,"6,249 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0547419728214142
+6249,solved,-57061364813363,56815631049379,13370046712393,57061364813363,,,,Project archive,,"6,249 ≡ 3 (mod 9).",
 6250,impossible,,,,,,50,5,,,"6,250 ≡ 4 (mod 9).",
 6251,impossible,,,,,,,,,,"6,251 ≡ 5 (mod 9).",
 6252,solved,17,11,2,17,,,,Project archive,,"6,252 ≡ 6 (mod 9).",
@@ -6508,7 +6508,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6507,solved,-30,27,24,30,,241,3,Project archive,,"6,507 ≡ 0 (mod 9). 6507 = 3³ × 241. A solution of 241 scales by 3. Nonprimitive; gcd = 3.",
 6508,solved,19,-7,-2,19,,,,Project archive,,"6,508 ≡ 1 (mod 9).",
 6509,solved,16,13,6,16,,,,Project archive,,"6,509 ≡ 2 (mod 9).",
-6510,open,,,,,6505965593967,,,Project checkpoint,,"6,510 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.131401861900415
+6510,open,,,,,13011931187929,,,Project checkpoint,,"6,510 ≡ 3 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.131401861900415
 6511,impossible,,,,,,,,,,"6,511 ≡ 4 (mod 9).",
 6512,impossible,,,,,,814,2,,,"6,512 ≡ 5 (mod 9).",
 6513,solved,125536385,-106966558,-91036630,125536385,,,,Project archive,,"6,513 ≡ 6 (mod 9).",
@@ -6520,7 +6520,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6519,solved,88452415,-87661052,-26404322,88452415,,,,Project archive,,"6,519 ≡ 3 (mod 9).",
 6520,impossible,,,,,,815,2,,,"6,520 ≡ 4 (mod 9).",
 6521,impossible,,,,,,,,,,"6,521 ≡ 5 (mod 9).",
-6522,open,,,,,3252982796986,,,Project checkpoint,,"6,522 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0367780597751016
+6522,solved,7208984079269,-6439332967876,-4756905166171,7208984079269,,,,Project archive,,"6,522 ≡ 6 (mod 9).",
 6523,solved,272,-250,-165,272,,,,Project archive,,"6,523 ≡ 7 (mod 9).",
 6524,solved,19,-7,2,19,,,,Project archive,,"6,524 ≡ 8 (mod 9).",
 6525,solved,21,-14,2,21,,,,Project archive,,"6,525 ≡ 0 (mod 9).",
@@ -6538,7 +6538,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6537,solved,34,-32,1,34,,,,Project archive,,"6,537 ≡ 3 (mod 9).",
 6538,impossible,,,,,,,,,,"6,538 ≡ 4 (mod 9).",
 6539,impossible,,,,,,,,,,"6,539 ≡ 5 (mod 9).",
-6540,open,,,,,6505965593967,,,Project checkpoint,,"6,540 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.123346844137536
+6540,open,,,,,13011931187929,,,Project checkpoint,,"6,540 ≡ 6 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.123346844137536
 6541,solved,53,-52,-12,53,,,,Project archive,,"6,541 ≡ 7 (mod 9).",
 6542,solved,20,-9,-9,20,,,,Project archive,,"6,542 ≡ 8 (mod 9).",
 6543,solved,19,-7,3,19,,,,Project archive,,"6,543 ≡ 0 (mod 9).",
@@ -6832,7 +6832,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6831,solved,15,12,12,15,,253,3,Project archive,,"6,831 ≡ 0 (mod 9). 6831 = 3³ × 253. A solution of 253 scales by 3. Nonprimitive; gcd = 3.",
 6832,solved,16,14,-2,16,,854,2,Project archive,,"6,832 ≡ 1 (mod 9). 6832 = 2³ × 854. A solution of 854 scales by 2. Nonprimitive; gcd = 2.",
 6833,solved,18,10,1,18,,,,Project archive,,"6,833 ≡ 2 (mod 9).",
-6834,open,,,,,3252982796986,,,Project checkpoint,,"6,834 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0371256812818613
+6834,open,,,,,6505965593967,,,Project checkpoint,,"6,834 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0371256812818613
 6835,impossible,,,,,,,,,,"6,835 ≡ 4 (mod 9).",
 6836,impossible,,,,,,,,,,"6,836 ≡ 5 (mod 9).",
 6837,solved,-994,941,530,994,,,,Project archive,,"6,837 ≡ 6 (mod 9).",
@@ -6916,7 +6916,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6915,solved,19,4,-2,19,,,,Project archive,,"6,915 ≡ 3 (mod 9).",
 6916,impossible,,,,,,,,,,"6,916 ≡ 4 (mod 9).",
 6917,impossible,,,,,,,,,,"6,917 ≡ 5 (mod 9).",
-6918,open,,,,,3252982796986,,,Project checkpoint,,"6,918 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0385579152056361
+6918,open,,,,,6505965593967,,,Project checkpoint,,"6,918 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0385579152056361
 6919,open,,,,,6505965593967,,,Project checkpoint,,"6,919 ≡ 7 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.120041792871943
 6920,solved,19,5,-4,19,,865,2,Project archive,,"6,920 ≡ 8 (mod 9). 6920 = 2³ × 865. A solution of 865 scales by 2.",
 6921,solved,346,-343,-102,346,,,,Project archive,,"6,921 ≡ 0 (mod 9).",
@@ -6931,7 +6931,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6930,solved,21,-11,-10,21,,,,Project archive,,"6,930 ≡ 0 (mod 9).",
 6931,solved,19,4,2,19,,,,Project archive,,"6,931 ≡ 1 (mod 9).",
 6932,solved,49,-48,-5,49,,,,Project archive,,"6,932 ≡ 2 (mod 9).",
-6933,open,,,,,3252982796986,,,Project checkpoint,,"6,933 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0488585356089525
+6933,open,,,,,6505965593967,,,Project checkpoint,,"6,933 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0488585356089525
 6934,impossible,,,,,,,,,,"6,934 ≡ 4 (mod 9).",
 6935,impossible,,,,,,,,,,"6,935 ≡ 5 (mod 9).",
 6936,solved,20,-10,-4,20,,867,2,Project archive,,"6,936 ≡ 6 (mod 9). 6936 = 2³ × 867. A solution of 867 scales by 2. Nonprimitive; gcd = 2.",
@@ -6970,7 +6970,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 6969,solved,118,-95,-92,118,,,,Project archive,,"6,969 ≡ 3 (mod 9).",
 6970,impossible,,,,,,,,,,"6,970 ≡ 4 (mod 9).",
 6971,impossible,,,,,,,,,,"6,971 ≡ 5 (mod 9).",
-6972,open,,,,,6505965593967,,,Project checkpoint,,"6,972 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.123794050640839
+6972,open,,,,,13011931187929,,,Project checkpoint,,"6,972 ≡ 6 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.123794050640839
 6973,solved,17,11,9,17,,,,Project archive,,"6,973 ≡ 7 (mod 9).",
 6974,solved,30,-27,-7,30,,,,Project archive,,"6,974 ≡ 8 (mod 9).",
 6975,solved,-171961,159940,99786,171961,,,,Project archive,,"6,975 ≡ 0 (mod 9).",
@@ -7096,7 +7096,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 7095,solved,-21300392,21002791,7364608,21300392,,,,Project archive,,"7,095 ≡ 3 (mod 9).",
 7096,impossible,,,,,,887,2,,,"7,096 ≡ 4 (mod 9).",
 7097,impossible,,,,,,,,,,"7,097 ≡ 5 (mod 9).",
-7098,open,,,,,6505965593967,,,Project checkpoint,,"7,098 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.171722814587142
+7098,open,,,,,13011931187929,,,Project checkpoint,,"7,098 ≡ 6 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.171722814587142
 7099,solved,18,11,-4,18,,,,Project archive,,"7,099 ≡ 7 (mod 9).",
 7100,solved,541,-448,-409,541,,,,Project archive,,"7,100 ≡ 8 (mod 9).",
 7101,solved,30,-27,-6,30,,263,3,Project archive,,"7,101 ≡ 0 (mod 9). 7101 = 3³ × 263. A solution of 263 scales by 3. Nonprimitive; gcd = 3.",
@@ -7183,7 +7183,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 7182,solved,28,-27,17,28,,266,3,Project archive,,"7,182 ≡ 0 (mod 9). 7182 = 3³ × 266. A solution of 266 scales by 3.",
 7183,solved,16,14,7,16,,,,Project archive,,"7,183 ≡ 1 (mod 9).",
 7184,solved,18,16,-14,18,,898,2,Project archive,,"7,184 ≡ 2 (mod 9). 7184 = 2³ × 898. A solution of 898 scales by 2. Nonprimitive; gcd = 2.",
-7185,open,,,,,3252982796986,,,Project checkpoint,,"7,185 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0479921378613137
+7185,open,,,,,6505965593967,,,Project checkpoint,,"7,185 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0479921378613137
 7186,impossible,,,,,,,,,,"7,186 ≡ 4 (mod 9).",
 7187,impossible,,,,,,,,,,"7,187 ≡ 5 (mod 9).",
 7188,solved,-589,569,272,589,,,,Project archive,,"7,188 ≡ 6 (mod 9).",
@@ -7714,7 +7714,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 7713,solved,19,9,5,19,,,,Project archive,,"7,713 ≡ 0 (mod 9).",
 7714,solved,19,8,7,19,,,,Project archive,,"7,714 ≡ 1 (mod 9).",
 7715,solved,51,-50,4,51,,,,Project archive,,"7,715 ≡ 2 (mod 9).",
-7716,open,,,,,3252982796986,,,Project checkpoint,,"7,716 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0385505605418406
+7716,open,,,,,6505965593967,,,Project checkpoint,,"7,716 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0385505605418406
 7717,impossible,,,,,,,,,,"7,717 ≡ 4 (mod 9).",
 7718,impossible,,,,,,,,,,"7,718 ≡ 5 (mod 9).",
 7719,solved,6263,-6262,-490,6263,,,,Project archive,,"7,719 ≡ 6 (mod 9).",
@@ -8704,7 +8704,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 8703,solved,-56,50,39,56,,,,Project archive,,"8,703 ≡ 0 (mod 9).",
 8704,solved,16,16,8,16,,17,8,Project archive,,"8,704 ≡ 1 (mod 9). 8704 = 8³ × 17. A solution of 17 scales by 8. Nonprimitive; gcd = 8.",
 8705,solved,129538,-122648,-69015,129538,,,,Project archive,,"8,705 ≡ 2 (mod 9).",
-8706,open,,,,,3252982796986,,,Project checkpoint,,"8,706 ≡ 3 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0365176187143305
+8706,open,,,,,6505965593967,,,Project checkpoint,,"8,706 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0365176187143305
 8707,impossible,,,,,,,,,,"8,707 ≡ 4 (mod 9).",
 8708,impossible,,,,,,,,,,"8,708 ≡ 5 (mod 9).",
 8709,solved,-25,23,23,25,,,,Project archive,,"8,709 ≡ 6 (mod 9).",
@@ -8932,7 +8932,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 8931,solved,19,13,-5,19,,,,Project archive,,"8,931 ≡ 3 (mod 9).",
 8932,impossible,,,,,,,,,,"8,932 ≡ 4 (mod 9).",
 8933,impossible,,,,,,,,,,"8,933 ≡ 5 (mod 9).",
-8934,open,,,,,3252982796986,,,Project checkpoint,,"8,934 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.03851767859733
+8934,open,,,,,6505965593967,,,Project checkpoint,,"8,934 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.03851767859733
 8935,solved,3126,-2833,-1984,3126,,,,Project archive,,"8,935 ≡ 7 (mod 9).",
 8936,solved,20,10,-4,20,,1117,2,Project archive,,"8,936 ≡ 8 (mod 9). 8936 = 2³ × 1117. A solution of 1117 scales by 2. Nonprimitive; gcd = 2.",
 8937,solved,33,-30,0,33,,331,3,Project archive,,"8,937 ≡ 0 (mod 9). 8937 = 3³ × 331. A solution of 331 scales by 3. Nonprimitive; gcd = 3.",
@@ -9283,7 +9283,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 9282,solved,-689,619,448,689,,,,Project archive,,"9,282 ≡ 3 (mod 9).",
 9283,impossible,,,,,,,,,,"9,283 ≡ 4 (mod 9).",
 9284,impossible,,,,,,,,,,"9,284 ≡ 5 (mod 9).",
-9285,open,,,,,3252982796986,,,Project checkpoint,,"9,285 ≡ 6 (mod 9). Completed rectangle D = 671088640000, Z = 6710886400000.",0.0497729496671666
+9285,open,,,,,6505965593967,,,Project checkpoint,,"9,285 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.0497729496671666
 9286,solved,48,-37,-37,48,,,,Project archive,,"9,286 ≡ 7 (mod 9).",
 9287,solved,21,3,-1,21,,,,Project archive,,"9,287 ≡ 8 (mod 9).",
 9288,solved,17,15,10,17,,43,6,Project archive,,"9,288 ≡ 0 (mod 9). 9288 = 6³ × 43. A solution of 43 scales by 6.",
@@ -9845,7 +9845,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 9844,solved,-9818197861,9818034417,361561508,9818197861,,,,Project archive,,"9,844 ≡ 7 (mod 9).",
 9845,solved,23,-13,-5,23,,,,Project archive,,"9,845 ≡ 8 (mod 9).",
 9846,solved,59,-53,-36,59,,,,Project archive,,"9,846 ≡ 0 (mod 9).",
-9847,open,,,,,6505965593967,,,Project checkpoint,,"9,847 ≡ 1 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.25005349739879
+9847,open,,,,,13011931187929,,,Project checkpoint,,"9,847 ≡ 1 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.25005349739879
 9848,solved,51,-50,13,51,,1231,2,Project archive,,"9,848 ≡ 2 (mod 9). 9848 = 2³ × 1231. A solution of 1231 scales by 2.",
 9849,solved,28,-23,4,28,,,,Project archive,,"9,849 ≡ 3 (mod 9).",
 9850,impossible,,,,,,,,,,"9,850 ≡ 4 (mod 9).",
@@ -9877,7 +9877,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 9876,solved,-356,355,73,356,,,,Project archive,,"9,876 ≡ 3 (mod 9).",
 9877,impossible,,,,,,,,,,"9,877 ≡ 4 (mod 9).",
 9878,impossible,,,,,,,,,,"9,878 ≡ 5 (mod 9).",
-9879,open,,,,,6505965593967,,,Project checkpoint,,"9,879 ≡ 6 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.174886695935218
+9879,open,,,,,13011931187929,,,Project checkpoint,,"9,879 ≡ 6 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.174886695935218
 9880,solved,829280,-704938,-603672,829280,,1235,2,Scaled from 1235,,"9,880 ≡ 7 (mod 9). 9880 = 2³ × 1235. A solution of 1235 scales by 2. Displayed triple scaled from 1235. Nonprimitive; gcd = 2.",
 9881,solved,48,-46,-15,48,,,,Project archive,,"9,881 ≡ 8 (mod 9).",
 9882,solved,31,-22,-21,31,,366,3,Project archive,,"9,882 ≡ 0 (mod 9). 9882 = 3³ × 366. A solution of 366 scales by 3.",
@@ -9955,7 +9955,7 @@ n,status,x,y,z,height,no_solution_through_height,cube_free_base,cube_scale,sourc
 9954,solved,47,-45,-14,47,,,,Project archive,,"9,954 ≡ 0 (mod 9).",
 9955,solved,18,16,3,18,,,,Project archive,,"9,955 ≡ 1 (mod 9).",
 9956,solved,24795,-24038,-11063,24795,,,,Project archive,,"9,956 ≡ 2 (mod 9).",
-9957,open,,,,,6505965593967,,,Project checkpoint,,"9,957 ≡ 3 (mod 9). Completed rectangle D = 1342177280000, Z = 13421772800000.",0.157258931075824
+9957,open,,,,,13011931187929,,,Project checkpoint,,"9,957 ≡ 3 (mod 9). Completed rectangle D = 2684354560000, Z = 26843545600000.",0.157258931075824
 9958,impossible,,,,,,,,,,"9,958 ≡ 4 (mod 9).",
 9959,impossible,,,,,,,,,,"9,959 ≡ 5 (mod 9).",
 9960,solved,-784,728,458,784,,1245,2,Project archive,,"9,960 ≡ 6 (mod 9). 9960 = 2³ × 1245. A solution of 1245 scales by 2. Nonprimitive; gcd = 2.",
