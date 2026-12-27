@@ -21,38 +21,29 @@
 
   const link=n=>'<a href="#n-'+n+'">'+fmt(n)+'</a>';
   const badge=r=>'<span class="status '+r.status+'"><span class="status-dot"></span>'+statusLabels[r.status]+'</span>';
-  const hiddenNoteSources=new Set(['Direct integer search (H ≤ 2,000)','Project archive']);
-  function note(r){
-    const congruence=fmt(r.n)+' ≡ '+r.mod9+' (mod 9).';
-    if(r.status==='impossible')return congruence;
-    // Highlight only unresolved targets outside the specialized mod-9 classes.
+  const kinds=new Set(['primitive','nonprimitive']);
+  function extraCells(r){
     const special=r.status==='open'&&r.mod9!==3&&r.mod9!==6;
-    const pieces=[special?'<strong class="congruence-unusual">'+congruence+'</strong>':congruence];
-    if(r.base!==null){
-      pieces.push(fmt(r.n)+' = '+r.factor+'³ × '+link(r.base)+'. '+(rows[r.base-1].status==='solved'?'A solution scales by '+r.factor+'.':'A solution of '+link(r.base)+' would scale by '+r.factor+'.'));
+    const mod=fmt(r.n)+' ≡ '+r.mod9+' (mod 9)';
+    let kind='',title='';
+    if(r.gcd===1){
+      kind='Primitive';
+      if(r.base)kind+=' (also '+fmt(r.n)+' = '+r.factor+'³ × '+link(r.base)+')';
+    }else if(r.gcd>1){
+      kind='Nonprimitive: '+r.gcd+'³ × '+link(r.n/(r.gcd**3));
+      if(r.primitive_bound)title='No primitive solution through H = '+fmt(r.primitive_bound);
     }
-    if(r.scaled_from!==null) pieces.push('Triple scaled from '+link(r.scaled_from)+'.');
-    if(r.xyz){
-      const abs=x=>x<0n?-x:x;
-      const gcd=(a,b)=>{a=abs(a);b=abs(b);while(b){[a,b]=[b,a%b]}return a;};
-      let g=r.xyz.map(BigInt).reduce(gcd,0n);
-      if(g>1n){
-        pieces.push('Nonprimitive (gcd = '+fmt(g)+').');
-        if(r.primitive_bound){
-          pieces.push('No primitive solution through '+fmt(r.primitive_bound)+'.');
-        }
-      }
-    }
-    if(r.rectangle)pieces.push('<span title="Completed rectangle: D = '+fmt(r.rectangle[0])+', Z = '+fmt(r.rectangle[1])+'">Completed search bound.</span>');
-    const src=r.source&&!hiddenNoteSources.has(r.source)?(r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+' ↗</a>':esc(r.source)):'';
-    return '<span class="note-main">'+pieces.join(' ')+(src?' <span class="note-source">'+src+'</span>':'')+'</span>';
+    const source=r.url&&r.source&&(!r.xyz||BigInt(r.height)>=1000000n)
+      ?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+'</a>':'';
+    return '<td class="modulo'+(special?' congruence-unusual':'')+'">'+mod+'</td>'+
+      '<td class="kind" title="'+title+'">'+kind+'</td><td class="credit">'+source+'</td>';
   }
 
   const showDensity=()=>status!=='impossible';
   function rowHtml(r){
     let values;
     if(r.status==='solved'){
-      values=r.xyz.map(v=>'<td class="num">'+fmt(v)+'</td>').join('');
+      values=r.xyz.map(v=>'<td class="num'+(r.gcd>1?' subdued':'')+'">'+fmt(v)+'</td>').join('');
     }else{
       const detail=r.status==='impossible'?'No integer solution at any height':r.bound?'No solution through '+fmt(r.bound)+' <span title="No solution with H at most this bound">(H ≤ '+fmt(r.bound)+')</span>':'No known solution; bound unavailable';
       // Show bound once and define it explicitly in the heading/footer.
@@ -63,7 +54,7 @@
       values+=r.rho==null?'<td class="dash">—</td>':
         '<td class="num" title="Conjectured solution density ρ(n) ≈ '+r.rho+'">'+r.rho.toFixed(6)+'</td>';
     }
-    return '<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n"><a href="#n-'+r.n+'">'+fmt(r.n)+'</a></td><td>'+badge(r)+'</td>'+values+'<td class="note">'+note(r)+'</td></tr>';
+    return '<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n"><a href="#n-'+r.n+'">'+fmt(r.n)+'</a></td><td>'+badge(r)+'</td>'+values+extraCells(r)+'</tr>';
   }
   function limits(value){
     const t=value.trim().replace(/,/g,'').replace(/[–—]/g,'-');
@@ -75,7 +66,19 @@
   }
   function render(){
     const search=limits($('search').value);
-    matches=search?rows.filter(r=>(status==='all'||r.status===status)&&selectedRanges.has(r.n<=1000?'1-1000':'1001-10000')&&r.n>=search[0]&&r.n<=search[1]):[];
+    const showTypes=status==='all'||status==='solved';
+    $('types').hidden=!showTypes;
+    const sortControl=$('sort');
+    if(!showTypes&&sortControl.value.startsWith('height'))sortControl.value='asc';
+    for(const option of sortControl.options){
+      if(option.value.startsWith('height'))option.hidden=option.disabled=!showTypes;
+    }
+    document.querySelectorAll('[data-kind]').forEach(t=>{
+      const active=kinds.has(t.dataset.kind);
+      t.classList.toggle('active',active);
+      t.setAttribute('aria-pressed',String(active));
+    });
+    matches=search?rows.filter(r=>(status==='all'||r.status===status)&&(r.status!=='solved'||kinds.has(r.gcd===1?'primitive':'nonprimitive'))&&selectedRanges.has(r.n<=1000?'1-1000':'1001-10000')&&r.n>=search[0]&&r.n<=search[1]):[];
     $('density-heading').hidden=!showDensity();
     const sort=$('sort').value;
     if(sort==='desc')matches.reverse();
@@ -94,20 +97,25 @@
         return (x===y?0:x>y?1:-1)*order||a.n-b.n;
       });
     }
-    $('rows').innerHTML=matches.length?matches.map(rowHtml).join(''):'<tr><td class="empty" colspan="'+(showDensity()?7:6)+'">'+(!search?'Enter an integer or range, such as 1020 or 1001-2000.':!selectedRanges.size?'Select at least one number range.':'No matching integers. Try another range or filter.')+'</td></tr>';
+    $('rows').innerHTML=matches.length?matches.map(rowHtml).join(''):'<tr><td class="empty" colspan="'+(showDensity()?9:8)+'">'+(!search?'Enter an integer or range, such as 1020 or 1001-2000.':!selectedRanges.size?'Select at least one number range.':'No matching integers. Try another range or filter.')+'</td></tr>';
     const count=fmt(matches.length);
     $('results').textContent=matches.length?'Showing all '+count+' of '+fmt(meta.total)+' integers'+(matches.length===meta.total?'':' (filtered)'):'0 matching integers';
     document.querySelectorAll('.tab').forEach(t=>{const active=t.dataset.status===status;t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
-    document.querySelectorAll('.range-button').forEach(t=>{const active=selectedRanges.has(t.dataset.range);t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
+    document.querySelectorAll('[data-range]').forEach(t=>{const active=selectedRanges.has(t.dataset.range);t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
   }
   function refresh(){highlight=null;render();}
   document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{status=t.dataset.status;
     if(!showDensity()&&$('sort').value.startsWith('rho-'))$('sort').value='asc';
     refresh()}));
   $('search').addEventListener('input',refresh);
-  document.querySelectorAll('.range-button').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('[data-range]').forEach(t=>t.addEventListener('click',()=>{
     const range=t.dataset.range;
     if(selectedRanges.has(range))selectedRanges.delete(range);else selectedRanges.add(range);
+    refresh();
+  }));
+  document.querySelectorAll('[data-kind]').forEach(t=>t.addEventListener('click',()=>{
+    const kind=t.dataset.kind;
+    if(kinds.has(kind))kinds.delete(kind);else kinds.add(kind);
     refresh();
   }));
   $('sort').addEventListener('change',()=>{
@@ -119,7 +127,7 @@
   function jumpTo(n){
     if(!Number.isInteger(n)||n<1||n>10000)return;
     const idx=matches.findIndex(r=>r.n===n);
-    if(idx<0){status='all';selectedRanges.add('1-1000');selectedRanges.add('1001-10000');$('search').value='';$('sort').value='asc';render();}
+    if(idx<0){status='all';kinds.add('primitive');kinds.add('nonprimitive');selectedRanges.add('1-1000');selectedRanges.add('1001-10000');$('search').value='';$('sort').value='asc';render();}
     if(highlight!==null){const old=$('n-'+highlight);if(old)old.classList.remove('highlight');}
     highlight=n;
     const row=$('n-'+n);if(row){row.classList.add('highlight');row.scrollIntoView({block:'center',behavior:'auto'});}
