@@ -33,6 +33,8 @@
       kind='Nonprimitive: '+r.gcd+'³ × '+link(r.n/(r.gcd**3));
       if(r.primitive_bound)title='No primitive solution through H = '+fmt(r.primitive_bound);
     }
+    if(r.gcd===1)title='No primitive solution through '+fmt(r.primitive_bound);
+    if(r.xyz)title='No solution through '+fmt(r.bound)+'. '+title;
     const source=r.url&&r.source&&(!r.xyz||BigInt(r.height)>=1000000n)
       ?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+'</a>':'';
     return '<td class="modulo'+(special?' congruence-unusual':'')+'">'+mod+'</td>'+
@@ -40,7 +42,23 @@
   }
 
   const showDensity=()=>status!=='impossible';
+  const view=()=>$('view').value;
+  const bestHeight=r=>view()?r[view()+'_height']:r.height;
+  function minimumRow(r){
+    const k=view(),base='<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n">'+link(r.n)+'</td>';
+    if(r.status==='impossible')return base+'<td colspan="4">Impossible modulo 9</td></tr>';
+    const b=k==='any'?r.bound:r.primitive_bound;
+    const label=k==='any'?'No solution through ':'No primitive solution through ';
+    const h=bestHeight(r), t=r[k+'_xyz'];
+    const gap=r[k+'_minimum']?'<strong class="certified">Verified minimum</strong>':
+      (h?fmt(BigInt(b)+1n)+' – '+fmt(BigInt(h)-1n):'From '+fmt(BigInt(b)+1n));
+    return base+'<td class="through" title="'+esc(r[k+'_evidence'])+'">'+label+fmt(b)+'</td>'+
+      '<td class="num">'+(h?fmt(h):'Unknown')+'</td><td class="interval">'+gap+'</td>'+
+      '<td class="triple'+(t&&r.primitive_height!==h?' subdued':'')+'">'+
+      (t?'('+t.map(fmt).join(', ')+')':'—')+'</td></tr>';
+  }
   function rowHtml(r){
+    if(view())return minimumRow(r);
     let values;
     if(r.status==='solved'){
       values=r.xyz.map(v=>'<td class="num'+(r.gcd>1?' subdued':'')+'">'+fmt(v)+'</td>').join('');
@@ -66,8 +84,12 @@
   }
   function render(){
     const search=limits($('search').value);
+    const k=view();
+    $('normal-head').hidden=!!k;
+    $('minimum-head').hidden=!k;
+    $('verification').hidden=!k;
     const showTypes=status==='all'||status==='solved';
-    $('types').hidden=!showTypes;
+    $('types').hidden=!showTypes||!!k;
     const sortControl=$('sort');
     if(!showTypes&&sortControl.value.startsWith('height'))sortControl.value='asc';
     for(const option of sortControl.options){
@@ -78,7 +100,13 @@
       t.classList.toggle('active',active);
       t.setAttribute('aria-pressed',String(active));
     });
-    matches=search?rows.filter(r=>(status==='all'||r.status===status)&&(r.status!=='solved'||kinds.has(r.gcd===1?'primitive':'nonprimitive'))&&selectedRanges.has(r.n<=1000?'1-1000':'1001-10000')&&r.n>=search[0]&&r.n<=search[1]):[];
+    matches=search?rows.filter(r=>(status==='all'||r.status===status)&&(k||r.status!=='solved'||kinds.has(r.gcd===1?'primitive':'nonprimitive'))&&selectedRanges.has(r.n<=1000?'1-1000':'1001-10000')&&r.n>=search[0]&&r.n<=search[1]):[];
+    if(k){
+      if(status==='all')matches=matches.filter(r=>r.status!=='impossible');
+      const choice=$('verified').value;
+      if(choice)matches=matches.filter(r=>r.status!=='impossible'&&
+        (choice==='done'?r[k+'_minimum']:choice==='missing'?!bestHeight(r):bestHeight(r)&&!r[k+'_minimum']));
+    }
     $('density-heading').hidden=!showDensity();
     const sort=$('sort').value;
     if(sort==='desc')matches.reverse();
@@ -92,14 +120,16 @@
     else if(sort.startsWith('height')){
       const order=sort.endsWith('desc')?-1:1;
       matches.sort((a,b)=>{
-        if(a.height===null||b.height===null)return a.height===b.height?a.n-b.n:a.height===null?1:-1;
-        const x=BigInt(a.height),y=BigInt(b.height);
+        const ha=bestHeight(a),hb=bestHeight(b);
+        if(!ha||!hb)return Number(!ha)-Number(!hb)||a.n-b.n;
+        const x=BigInt(ha),y=BigInt(hb);
         return (x===y?0:x>y?1:-1)*order||a.n-b.n;
       });
     }
-    $('rows').innerHTML=matches.length?matches.map(rowHtml).join(''):'<tr><td class="empty" colspan="'+(showDensity()?9:8)+'">'+(!search?'Enter an integer or range, such as 1020 or 1001-2000.':!selectedRanges.size?'Select at least one number range.':'No matching integers. Try another range or filter.')+'</td></tr>';
+    $('rows').innerHTML=matches.length?matches.map(rowHtml).join(''):'<tr><td class="empty" colspan="'+(k?5:showDensity()?9:8)+'">'+(!search?'Enter an integer or range, such as 1020 or 1001-2000.':!selectedRanges.size?'Select at least one number range.':'No matching integers. Try another range or filter.')+'</td></tr>';
     const count=fmt(matches.length);
-    $('results').textContent=matches.length?'Showing all '+count+' of '+fmt(meta.total)+' integers'+(matches.length===meta.total?'':' (filtered)'):'0 matching integers';
+    const total=k&&status!=='impossible'?meta.admissible:meta.total;
+    $('results').textContent=matches.length?'Showing all '+count+' of '+fmt(total)+' integers'+(matches.length===total?'':' (filtered)'):'0 matching integers';
     document.querySelectorAll('.tab').forEach(t=>{const active=t.dataset.status===status;t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
     document.querySelectorAll('[data-range]').forEach(t=>{const active=selectedRanges.has(t.dataset.range);t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
   }
@@ -107,6 +137,12 @@
   document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{status=t.dataset.status;
     if(!showDensity()&&$('sort').value.startsWith('rho-'))$('sort').value='asc';
     refresh()}));
+  $('view').addEventListener('change',()=>{
+    $('verified').value='';
+    if(view()){status='all';selectedRanges.add('1-1000');selectedRanges.add('1001-10000');}
+    refresh();
+  });
+  $('verified').addEventListener('change',refresh);
   $('search').addEventListener('input',refresh);
   document.querySelectorAll('[data-range]').forEach(t=>t.addEventListener('click',()=>{
     const range=t.dataset.range;
@@ -127,7 +163,7 @@
   function jumpTo(n){
     if(!Number.isInteger(n)||n<1||n>10000)return;
     const idx=matches.findIndex(r=>r.n===n);
-    if(idx<0){status='all';kinds.add('primitive');kinds.add('nonprimitive');selectedRanges.add('1-1000');selectedRanges.add('1001-10000');$('search').value='';$('sort').value='asc';render();}
+    if(idx<0){$('verified').value='';status=rows[n-1].status==='impossible'?'impossible':'all';kinds.add('primitive');kinds.add('nonprimitive');selectedRanges.add('1-1000');selectedRanges.add('1001-10000');$('search').value='';$('sort').value='asc';render();}
     if(highlight!==null){const old=$('n-'+highlight);if(old)old.classList.remove('highlight');}
     highlight=n;
     const row=$('n-'+n);if(row){row.classList.add('highlight');row.scrollIntoView({block:'center',behavior:'auto'});}
