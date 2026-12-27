@@ -38,11 +38,7 @@
       let g=r.xyz.map(BigInt).reduce(gcd,0n);
       if(g>1n){
         pieces.push('Nonprimitive (gcd = '+fmt(g)+').');
-        if(r.primitive_xyz){
-          const triple=r.primitive_xyz.map(fmt).join(', ');
-          const credit=r.primitive_url?'<a href="'+esc(r.primitive_url)+'" target="_blank" rel="noopener">'+esc(r.primitive_source)+' ↗</a>':esc(r.primitive_source);
-          pieces.push('<strong>Primitive solution:</strong> ('+triple+'). <span class="note-source">'+credit+'</span>');
-        }else if(r.primitive_bound){
+        if(r.primitive_bound){
           pieces.push('No primitive solution through '+fmt(r.primitive_bound)+'.');
         }
       }
