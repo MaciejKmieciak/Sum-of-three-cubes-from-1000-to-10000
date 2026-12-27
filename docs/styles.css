@@ -87,15 +87,7 @@ tr:last-child td{border-bottom:0}tbody tr:nth-child(even){background:#f8f9f4}tbo
 .sort-control select{min-height:42px;max-width:100%;font-size:13px;font-weight:500;color:var(--ink)}
 .range-button:focus-visible,.sort-control select:focus-visible{outline:2px solid #5b937f;outline-offset:3px}
 table{min-width:840px}
-#types[hidden],#verification[hidden],thead tr[hidden]{display:none}
-.minimum-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;font-size:13px;font-weight:650;color:var(--muted)}
-.minimum-controls label{display:flex;align-items:center;gap:8px;max-width:100%}
-.minimum-controls select{min-width:0;max-width:100%;min-height:38px;background:white;border:1px solid #d5dcd2;border-radius:7px;padding:6px;color:var(--ink)}
-.minimum-controls a{color:var(--green);margin-left:auto}
-.through,.interval{font-size:12px;line-height:1.55}
-.certified{color:var(--green);background:var(--green-soft);padding:4px 7px;border-radius:4px;white-space:nowrap}
-.triple{font:12px/1.6 var(--mono);max-width:470px}
-#minimum-head th:nth-child(3){text-align:right}
+#types[hidden]{display:none}
 #types .range-button{white-space:normal;line-height:1.2}
 th,td{padding-inline:9px}
 .modulo,.kind,.credit{font-size:12px;color:#53645d;line-height:1.4}
