@@ -34,9 +34,6 @@
     let out=badge(r);
     if(r.cone)out+='<small class="stage">V13 · cone '+fmt(r.cone)+'</small>';
     if(r.legacy_hit)out+='<small class="stage">V13 discovery · '+(r.any_minimum?'minimum verified':'minimum unverified')+'</small>';
-    if(r.stage)out+='<small class="stage">Target D = '+fmt(r.stage[0])+'<br>Z = '+fmt(r.stage[1])+'</small>';
-    if(r.triples)out+='<details><summary>'+r.triples.length+' triples</summary>'+
-      r.triples.map(t=>'<div>('+t.map(fmt).join(', ')+')</div>').join('')+'</details>';
     return out;
   }
   const kinds=new Set(['primitive','nonprimitive']);
@@ -53,6 +50,11 @@
     }
     if(r.gcd===1)title='No primitive solution through '+fmt(r.primitive_bound);
     if(r.xyz)title='No solution through '+fmt(r.bound)+'. '+title;
+    if(r.triples){
+      const id='triples-'+r.n;
+      kind+='<button type="button" class="more-triples" aria-expanded="false" aria-controls="'+id+'">'+r.triples.length+' triples</button>'+
+        '<div class="triple-list" id="'+id+'" hidden>'+r.triples.map(t=>'<div>('+t.map(fmt).join(', ')+')</div>').join('')+'</div>';
+    }
     const source=r.url&&r.source&&(!r.xyz||BigInt(r.height)>=1000000n)
       ?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+'</a>':'';
     return '<td class="modulo'+(special?' congruence-unusual':'')+'">'+mod+'</td>'+
@@ -100,6 +102,34 @@
     let a=Number(m[1]),b=m[2]?Number(m[2]):a;
     return a<=b?[a,b]:[b,a];
   }
+  const pane=$('table-pane'), slider=$('scroll-position');
+  function syncScroll(){
+    const max=Math.max(0,pane.scrollWidth-pane.clientWidth);
+    $('scroll-strip').hidden=!max;
+    slider.max=String(max);
+    slider.value=String(Math.round(pane.scrollLeft));
+    $('scroll-prev').disabled=pane.scrollLeft<=0;
+    $('scroll-next').disabled=pane.scrollLeft>=max-0.5;
+  }
+  slider.addEventListener('input',()=>{pane.scrollLeft=Number(slider.value);syncScroll();});
+  for(const [id,sign] of [['scroll-prev',-1],['scroll-next',1]]){
+    $(id).addEventListener('click',()=>{pane.scrollLeft+=sign*pane.clientWidth*.65;syncScroll();});
+  }
+  pane.addEventListener('scroll',syncScroll,{passive:true});
+  window.addEventListener('resize',syncScroll);
+  if(typeof ResizeObserver!=='undefined'){
+    const observer=new ResizeObserver(syncScroll);
+    observer.observe(pane);
+    observer.observe($('catalogue-table'));
+  }
+  $('rows').addEventListener('click',event=>{
+    const button=event.target.closest('.more-triples');
+    if(!button)return;
+    const list=$(button.getAttribute('aria-controls'));
+    list.hidden=!list.hidden;
+    button.setAttribute('aria-expanded',String(!list.hidden));
+    syncScroll();
+  });
   function render(){
     const search=limits($('search').value);
     const k=view();
@@ -145,6 +175,7 @@
       });
     }
     $('rows').innerHTML=matches.length?matches.map(rowHtml).join(''):'<tr><td class="empty" colspan="'+(k?5:showDensity()?9:8)+'">'+(!search?'Enter an integer or range, such as 1020 or 1001-2000.':!selectedRanges.size?'Select at least one number range.':'No matching integers. Try another range or filter.')+'</td></tr>';
+    syncScroll();
     const count=fmt(matches.length);
     const total=k&&status!=='impossible'?meta.admissible:meta.total;
     $('results').textContent=matches.length?'Showing all '+count+' of '+fmt(total)+' integers'+(matches.length===total?'':' (filtered)'):'0 matching integers';

@@ -11,8 +11,8 @@
   // A stale HTML page can still discover a newly deployed catalogue.
   (() => {
     if (!['http:', 'https:'].includes(location.protocol)) return;
-    const currentRelease = 'e3c08b4d29635b62328e348a';
-    const currentBuild = 1798489531192;
+    const currentRelease = '55efa37e4a4075105c768e7d';
+    const currentBuild = 1798492076529;
     let checking = false, lastChecked = 0;
     async function checkForUpdate(force = false) {
       if (checking || (!force && Date.now() - lastChecked < 30000)) return;
@@ -46,9 +46,9 @@
     window.addEventListener('focus', () => checkForUpdate());
   })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=80374044136fc8c8">
+  <link rel="stylesheet" href="styles.css?v=f2682cc44fd8c103">
   <script defer src="data.js?v=e289a9a5d59c1a04"></script>
-  <script defer src="app.js?v=9320db058dcfb772"></script>
+  <script defer src="app.js?v=a57cdb075fa6fba4"></script>
 </head>
 <body>
   <a class="skip" href="#catalogue">Skip to catalogue</a>
@@ -120,8 +120,13 @@
           </div>
         </div>
         <div class="table-info"><span id="results" role="status" aria-live="polite">Loading catalogue…</span><span>All matching rows · one page</span></div>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable catalogue table">
-          <table>
+        <div class="scroll-strip" id="scroll-strip" hidden>
+          <button type="button" id="scroll-prev" aria-label="Scroll table left">←</button>
+          <input type="range" min="0" value="0" id="scroll-position" aria-label="Horizontal table position" aria-controls="table-pane">
+          <button type="button" id="scroll-next" aria-label="Scroll table right">→</button>
+        </div>
+        <div class="table-scroll" id="table-pane" tabindex="0" role="region" aria-label="Scrollable catalogue table">
+          <table id="catalogue-table">
             <thead><tr id="minimum-head" hidden><th>n</th><th>Search limit</th><th>Best known H</th><th>Heights to check</th><th>Best known triple (x, y, z)</th></tr>
             <tr id="normal-head"><th scope="col" class="n-column">n</th><th scope="col">Status</th><th scope="col" class="coordinate">x</th><th scope="col" class="coordinate">y</th><th scope="col" class="coordinate">z</th><th scope="col" id="density-heading" class="coordinate" title="Conjectured solution density">Density ρ(n)</th><th scope="col" class="modulo">Modulo 9</th><th scope="col" class="kind">primitive?</th><th scope="col" class="credit">Source (if external)</th></tr></thead>
             <tbody id="rows"><tr><td colspan="9">Loading…</td></tr></tbody>
