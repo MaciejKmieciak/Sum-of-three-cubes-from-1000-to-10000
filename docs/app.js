@@ -42,8 +42,7 @@
     const mod=fmt(r.n)+' ≡ '+r.mod9+' (mod 9)';
     let kind='',title='';
     if(r.gcd===1){
-      kind='Primitive';
-      if(r.base)kind+=' (also '+fmt(r.n)+' = '+r.factor+'³ × '+link(r.base)+')';
+      kind=r.any_minimum && r.height===r.any_height ? 'Primitive, minimal' : 'Primitive';
     }else if(r.gcd>1){
       kind='Nonprimitive: '+r.gcd+'³ × '+link(r.n/(r.gcd**3));
       if(r.primitive_bound)title='No primitive solution through H = '+fmt(r.primitive_bound);

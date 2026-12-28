@@ -121,6 +121,7 @@ th.modulo,th.kind,th.credit{text-transform:none;letter-spacing:0}
 .modulo{white-space:nowrap;width:145px}
 .kind{width:205px;min-width:145px}
 .credit{width:150px;min-width:115px}
+.credit,.credit a,th.kind{white-space:nowrap}
 .kind a,.credit a{font-weight:650}
 td.subdued{color:#707879}
 .congruence-unusual{color:#1f5ca6;font-weight:750}
