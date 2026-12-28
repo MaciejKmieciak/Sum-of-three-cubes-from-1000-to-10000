@@ -14,7 +14,7 @@ bool finish_solution(U d,I z,W s,W t){
  if(bs_target&&bs_target->specialized&&(z>cr||z< -cr)){
   W u=z<0?-W(z):W(z);if(t<W(d)+2*u)return false;
  }
- put(0,(s+t)/2);put(1,(s-t)/2);put(2,z);return true;
+ found.push_back({(s+t)/2,(s-t)/2,z});return false;
 }
 struct Class9 {U offset;bs9::Bits chars;};
 // Add a coprime t-modulus to the current wheel by explicit CRT. We carry the

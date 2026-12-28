@@ -52,43 +52,6 @@ def stage_percent(rec,table):
 EXTERNAL = {921:897652241085754196, 975:897652241085754196}
 REFERENCE = 100_000
 
-def refresh_timings(s):
-    """Archive obsolete samples once, preserving the full search state."""
-    if s.get('timing_version')==13:return
-    history=s.setdefault('timings_before_v13',{})
-    for key,r in s['pending'].items():
-        old={f:r.pop(f) for f in ('probe','clock','rate','samples','last_cpu_seconds','joint') if f in r}
-        if old:history[key]=old
-    s['timing_version']=13
-
-def calibrate(s, stopping=lambda:False):
-    """Time both expansion boxes independently. Probes never commit coverage."""
-    refresh_timings(s)
-    k=Kernel()
-    m=REFERENCE
-    for key,r in s['pending'].items():
-        if 'probe' in r:continue
-        samples=[]
-        for box in [(m+1,2*m,0,20*m),(1,m,10*m+1,20*m)]:
-            times=[]
-            for _ in range(3):
-                if stopping():return
-                t=time.process_time()
-                hit,_=k.scan(int(key),*box,1,box[1])
-                times.append(max(1.e-6,time.process_time()-t))
-                if hit:raise ValueError(f'Unexpected calibration hit for {key}: {hit}. Check checkpoint.')
-            samples.append(median(times))
-        # Score a two-axis expansion using the measured joint traversal.
-        times=[]
-        for _ in range(3):
-            if stopping():return
-            t=time.process_time()
-            hit,_=k.scan(int(key),1,2*m,0,20*m,1,2*m,split=m,old_z=10*m)
-            times.append(max(1.e-6,time.process_time()-t))
-            if hit:raise ValueError(f'Unexpected joint calibration hit for {key}: {hit}')
-        r['joint']=median(times)
-        r['probe']=samples
-
 def effective(s,n,r,goal):
     """Average intensity on the log-height interval for this stage."""
     rho=r['rho']
@@ -127,32 +90,6 @@ def estimate(r,goal):
     shared=min(dx,dy) if d else 0
     return (a*(dx-shared)+b*(dy-shared)+r.get('joint',a+b)*shared)/REFERENCE
 
-def forecasts(s,config):
-    groups={}
-    for key,r in s['pending'].items():
-        if 'rate' in r:
-            groups.setdefault(engine(int(key)),[]).append(r['rate'])
-    factors={name:median(values) for name,values in groups.items()}
-    result={}
-    for key,r in s['pending'].items():
-        n=int(key)
-        goal=next_goal(r,config[family(n)])
-        if goal is None:
-            result[n]=dict(rho_eff=r['rho'],probability=0.,cpu_hours=0.,per_hour=-1.,model='limit')
-            continue
-        rho,span=effective(s,n,r,goal)
-        fraction=1-stage_percent(r,smooth_table())/100 if r['jobs'] else 1.
-        lam=rho*span*fraction
-        probability=-math.expm1(-lam)
-        model=('target' if 'rate' in r else 'engine' if engine(n) in factors else
-               'probe' if 'probe' in r else 'uncalibrated')
-        cost=estimate(r,goal)*r.get('rate',factors.get(engine(n),1.))
-        # Constant hazard in normalized work. E[min(hit,finish)]/T = P/lambda.
-        hours=cost*fraction*(probability/lam if lam else 1.)/3600
-        result[n]=dict(rho_eff=rho,probability=probability,cpu_hours=hours,
-                       per_hour=probability/hours,model=model)
-    return dict(sorted(result.items(),key=lambda item:(-item[1]['per_hour'],item[0])))
-
 def start_clock(r):
     fraction=1-stage_percent(r,smooth_table())/100
     r['clock']=dict(seconds=0.,baseline=estimate(r,r['goal'])*fraction,fraction=fraction)
@@ -167,3 +104,56 @@ def learn(r):
         r['samples']=r.get('samples',0)+1
     r['last_cpu_seconds']=seconds
     return seconds
+
+def probe(n,k):
+    """Collect witnesses from calibration without crediting any coverage."""
+    m=20000
+    values=[]; witnesses=set()
+    for a,b,l,h,split in [(m+1,2*m,0,20*m,0),(1,m,10*m+1,20*m,0),(1,2*m,0,20*m,m)]:
+        samples=[]
+        for _ in range(3):
+            start=time.process_time()
+            hits,_=k.scan(n,a,b,l,h,1,b,split=split,old_z=10*m if split else 0)
+            witnesses.update(hits)
+            samples.append(max(1.e-6,time.process_time()-start))
+        values.append(median(samples)*REFERENCE/m)
+    return values,witnesses
+
+def ranking(s,mode,targets):
+    from campaign import goal,best,H
+    records=s['records']
+    groups={}
+    for n in targets:
+        r=records[str(n)]
+        if 'rate' in r:groups.setdefault(engine(n),[]).append(r['rate'])
+    factors={name:median(vals) for name,vals in groups.items()}
+    ranked=[]
+    for n in targets:
+        r=records[str(n)]
+        g=goal(n,r,mode)
+        low=max(1,r['p' if mode==2 else 'a'])
+        high=height(*g,n)
+        rho=r.get('rho',.1)
+        if r.get('legacy'):
+            rho,span=effective({'pending':records},n,r,g)
+        else:
+            if mode==1:high=min(high,H(best(r))-1)
+            span=math.log1p(max(0,high-low)/low)
+            if mode==2 and n%8==0:
+                # Discount the even branch using V13's local mass at 2.
+                base=n//8
+                mass=0.
+                while base%8==0:mass+=.75;base//=8
+                mass+=.75 if base%2==0 else 1.
+                rho*=.75/(mass+.75)
+        remaining=1-stage_percent(r,smooth_table())/100 if r['jobs'] else 1.
+        lam=rho*span*remaining
+        prob=-math.expm1(-lam)
+        cost=estimate(r,g)*r.get('rate',factors.get(engine(n),1.))
+        if r.get('extra'):
+            cost+=cost*sum((end-p+1)/b for a,b,p,end in r['extra'])
+        # V13 expected CPU to a hit or stage end, independent of certification cost.
+        hours=max(1e-12,cost*remaining*(prob/lam if lam else 1.)/3600)
+        score=prob/hours
+        ranked.append((not r.get('legacy',False),-score,n,prob,hours))
+    return sorted(ranked)

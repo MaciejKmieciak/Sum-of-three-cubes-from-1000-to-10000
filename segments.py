@@ -1,4 +1,4 @@
-"""Plan a disjoint segment and commit it only after a successful no-hit scan."""
+"""Plan a disjoint segment and commit it only after a complete scan."""
 from dataclasses import dataclass
 from state import advance, require, seal, next_job
 

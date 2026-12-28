@@ -1,0 +1,147 @@
+"""One ledger per integer. Bounds exclude heights inclusively, never just inspected hits."""
+import csv,math,json,hashlib,zipfile
+from pathlib import Path
+from state import (ROOT,DEFAULT,TARGETS,encode,decode,atomic,verified,require,height,open_stage)
+from kernel import LIMIT,cube_root
+import gzip
+FILE='campaign.v14'
+def H(t):return max(map(abs,t))
+def canon(t):return sorted(t,key=lambda x:(-abs(x),-x))
+def store(r,n,t):
+    verified(n,t)
+    t=canon(t)
+    require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),f'Conflicting exclusion for {n}: {t}')
+    if t not in r['hits']:
+        r['hits'].append(t)
+        r['hits'].sort(key=lambda t:(H(t),t))
+
+def record(a=0,p=0):
+    return dict(a=a,p=p,hits=[],done=[0,0],goal=None,jobs=[],stages=0,first=False)
+
+def complete(n,r):
+    # All results from this rectangle are now in hits, including overshoots.
+    b=height(*r['done'],n)
+    for k in ('a','p'):
+        t=best(r,k)
+        r[k]=max(r[k],min(b,H(t)-1) if t else b)
+    if certified(r):r['first']=False
+
+def best(r,k='a'):
+    return next((t for t in r['hits'] if k=='a' or math.gcd(*t)==1),None)
+def certified(r,k='a'):
+    t=best(r,k)
+    return t is not None and H(t)==r[k]+1
+
+def eligible(r,m):
+    if m==3:return r['first']
+    if r['first']:return False
+    if m==1:return not certified(r)
+    return best(r,'p') is None
+
+def initial():
+    blob=(ROOT/'seed.gz').read_bytes()
+    require(hashlib.sha256(blob).hexdigest()=='d114824eebffc1bc0193f2b6cd56f4e845c515f2d73a21900d76e13c17ed0ba6','Invalid historical seed')
+    return json.loads(gzip.decompress(blob))
+
+def seed(raw):
+    old=decode(raw)
+    records,_=initial()
+    for k,t in old['solutions'].items():store(records[k],int(k),t)
+    for k,v in old['pending'].items():
+        r=records[k]
+        if height(*v['done'],int(k))>height(*r['done'],int(k)):r['done']=v['done']
+    for k,r in records.items():
+        r['first']=not r['hits']
+        r['discovery']=r['first']
+        complete(int(k),r)
+    return upgrade(dict(version=14,base=hashlib.sha256(raw).hexdigest(),records=records,mode=3,blocks=0),raw)
+
+def parse(raw):
+    digest,body=raw.split(b'\n',1)
+    require(hashlib.sha256(body).hexdigest().encode()==digest,'Corrupt V14 checkpoint')
+    s=json.loads(body)
+    require(s['version']==14 and set(s['records'])=={str(n) for n in range(1,10001) if n%9 not in (4,5)},'Wrong coverage')
+    for k,r in s['records'].items():
+        require(0<=r['a']<=r['p'] and bool(r['goal'])==bool(r['jobs']),'Invalid record '+k)
+        for t in r['hits']:
+            verified(int(k),t)
+            require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),'Contradiction '+k)
+        require(r['first'] or bool(r['hits']),'Missing solution '+k)
+    return s
+
+def read(folder):
+    raw=(folder/'state.v4').read_bytes()
+    path=folder/FILE
+    s=parse(path.read_bytes()) if path.exists() else seed(raw)
+    require(s['base']==hashlib.sha256(raw).hexdigest(),'Wrong base checkpoint')
+    return upgrade(s,raw)
+
+def save(folder,s):
+    atomic(folder/FILE,encode(s))
+
+def goal(n,r,m):
+    # Exact inverse of the coverage inequality at the requested height.
+    if r['goal']:return r['goal']
+    d,z=r['done']
+    b=max(height(d,z,n),r['p' if m==2 else 'a'])
+    h=min(LIMIT,max(100,2*b))
+    t=best(r,'p' if m==2 else 'a')
+    if t:h=min(h,H(t)-1 if m==1 else H(t))
+    lo,hi=max(d,2*cube_root(n)),max(d,h)
+    while lo<hi:
+        mid=(lo+hi)//2
+        if h<=mid or h**3-2*(h-mid-1)**3>n:hi=mid
+        else:lo=mid+1
+    return [lo,max(z,h)]
+
+def active(s,m):
+    return [int(k) for k,r in s['records'].items() if int(k) in TARGETS and eligible(r,m)]
+
+def counts(s):
+    return {i:len(active(s,i)) for i in [1,2,3]}
+
+def export(folder,s):
+    import io
+    buf=io.StringIO()
+    w=csv.writer(buf);w.writerow(['n','x','y','z','height','primitive','certified_minimum','certified_primitive_minimum','provisional'])
+    for n in sorted(TARGETS.intersection(map(int,s['records']))):
+        r=s['records'][str(n)]
+        for t in r['hits']:
+            p=math.gcd(*t)==1
+            w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(r['first'])])
+    atomic(folder/'all_solutions.csv',buf.getvalue().encode())
+
+def upgrade(s,raw):
+    """Import V13 once. Never infer a cone from rectangular coverage."""
+    if s.get('priority_version')==1:return s
+    old=decode(raw)
+    import copy
+    for key,rho in initial()[1].items():
+        if key in s['records']:s['records'][key]['rho']=rho
+    for k,v in old['pending'].items():
+        r=s['records'][k]
+        for field in ('rho','probe','rate','samples','joint','last_cpu_seconds'):
+            if field in v:r[field]=v[field]
+        if not v['goal'] or not r['first']:continue
+        D,Z=v['goal']
+        if r['stages'] and r['done'][0]>=D and r['done'][1]>=Z:continue
+        if r['goal']:
+            r['paused14']={f:r[f] for f in ('done','goal','jobs','width') if f in r}
+        for field in ('done','goal','jobs','cone','goal_cone','clock','extension_stamp'):
+            if field in v:r[field]=copy.deepcopy(v[field])
+        r['legacy']=True
+        if not r.get('goal_cone'):
+            require(D*195<=LIMIT,'Cone exceeds native range')
+            r['goal_cone']=195
+            # Above Z only: backfill already completed prime classes for each box.
+            d,z=v['done']
+            r['extra']=[]
+            for a,b in [(d+1,D),(1,d)]:
+                if a>b or b*195<=Z:continue
+                j=next((x for x in v['jobs'] if x['a']==a),None)
+                end=j['p']-1 if j else b
+                if end:r['extra'].append([max(a,Z//195+1),b,1,end])
+            from state import seal
+            seal(r)
+    s['priority_version']=1
+    return s

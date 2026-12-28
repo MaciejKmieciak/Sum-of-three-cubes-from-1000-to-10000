@@ -31,6 +31,10 @@ extern "C" uint64_t wide_count(){return wide_calls;}
 #endif
 using U=uint64_t; using I=int64_t; using W=__int128_t; using UW=__uint128_t;
 using Roots=std::vector<U>;
+static thread_local std::vector<std::array<W,3>> found;
+extern "C" void clear_hits(){found.clear();}
+extern "C" U hit_count(){return found.size();}
+extern "C" void get_hit(U i,U* dst){for(int j=0;j<3;j++){UW v=UW(found.at(i)[j]);dst[2*j]=U(v);dst[2*j+1]=U(v>>64);}}
 constexpr U D_LIMIT=INT64_MAX, Z_LIMIT=INT64_MAX, FAST_Z=3000000000000ULL, UCUBE_Z=6900000000000ULL,
             N_LIMIT=1000000000000ULL, L=3ULL*64*63*65*11*17*19*23*31;
 constexpr U COFACTOR=100000, ROOT_CACHE_LIMIT=100000;
@@ -367,7 +371,7 @@ struct Engine{
 // A block only needs smaller factors up to min(p-1,hi/p). Avoid allocating
 // enormous tables for direct high-prime API calls; production maps the stage table.
 static void init_job_primes(U hi,const U* primes,U count){U need=COFACTOR;for(U i=0;i<count;++i){U p=primes[i];if(p>=2&&p<=hi)need=std::max(need,std::min(p-1,hi/p));}init_primes(need*need);}
-extern "C" int cubes_native_abi(){return 7;}
+extern "C" int cubes_native_abi(){return 14;}
 static int cubes_native(const Region& region,U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,U* answer,U* stats,const uint32_t* stop){
  if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT||zmin>zmax||zmax>Z_LIMIT)return -1;
  try{if(stopped(stop))return 2;init_job_primes(hi,primes,count);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer,stop};int rc=0; e.region=region; e.bs_target=&bs9::target(n);
