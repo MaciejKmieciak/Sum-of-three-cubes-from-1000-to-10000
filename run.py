@@ -83,10 +83,8 @@ def run(s,args):
     start=last=time.monotonic()
     future={}
     rec=s['records']
-    def reset():
-        s['mode']=m
-        log('MODE',m,'remaining',counts(s))
-        pending=[n for n in active(s,m) if 'probe' not in rec[str(n)]]
+    def prepare(mode):
+        pending=[n for n in active(s,mode) if 'probe' not in rec[str(n)]]
         if pending:log('Calibrating',len(pending),'targets')
         last_save=time.monotonic()
         for i in range(0,len(pending),args.workers):
@@ -99,57 +97,72 @@ def run(s,args):
                     target=rec[str(n)]
                     target.update(probe=times[:2],joint=times[2])
                     for t in hits:store(target,n,t)
-                    if hits and not eligible(target,m):
-                        log('CALIBRATION HIT',n,best(target,'p' if m==2 else 'a'))
+                    if hits and not eligible(target,mode):
+                        log('CALIBRATION HIT',n,best(target,'p' if mode==2 else 'a'))
             if time.monotonic()-last_save>=args.interval:
                 save(args.data,s)
                 log('PROBES',min(i+args.workers,len(pending)),'/',len(pending))
                 last_save=time.monotonic()
             if args.seconds and time.monotonic()-start>=args.seconds:stop()
-        return set(active(s,m))
+        return set(active(s,mode))
     try:
         with ProcessPoolExecutor(args.workers,mp_context=ctx,initializer=init,initargs=(flag,)) as pool:
-            queue=reset()
+            s['mode']=m
+            log('MODE',m,'remaining',counts(s))
+            queues={m:prepare(m)}
+            reported=set()
             while True:
                 now=time.monotonic()
                 if args.seconds and now-start>=args.seconds:stop()
-                if not flag.value and not queue and not future:
-                    if m==3:break
-                    m=3
-                    queue=reset()
-                if not flag.value and queue and len(future)<args.workers:
-                    ranked=ranking(s,m,queue)
-                    for legacy_order,negscore,n,prob,hours in ranked[:args.workers-len(future)]:
+                # Each target is either waiting, in flight, or finished. A vacant
+                # primary queue alone does not mean the primary search is over.
+                if not flag.value and m!=3:
+                    primary=len(queues[m])+sum(mode==m for _,mode in future.values())
+                    if primary<args.workers and 3 not in queues:
+                        queues[3]=prepare(3)
+                    if primary==0:
+                        m=s['mode']=3
+                        log('MODE',3,'remaining',counts(s))
+                for mode in ([m,3] if m!=3 else [3]):
+                    free=args.workers-len(future)
+                    queue=queues.get(mode)
+                    if flag.value or not free or not queue:continue
+                    for _,negscore,n,prob,hours in ranking(s,mode,queue)[:free]:
                         queue.remove(n)
                         r=rec[str(n)]
-                        if not r.get('assigned'):
-                            log('ASSIGN',n,'V13 cone' if r.get('legacy') else 'V14',
+                        if (n,mode) not in reported:
+                            log('ASSIGN',n,'mode',mode,'V13 cone' if r.get('legacy') else 'V14',
                                 f'P={prob:.3%} CPU_h={hours:.4g} score={-negscore:.5g}/h')
-                            r['assigned']=True
-                        future[pool.submit(work,n,r,m)]=n
+                            reported.add((n,mode))
+                        future[pool.submit(work,n,r,mode)]=(n,mode)
                 if not future:break
+                if now-last>=args.interval:
+                    save(args.data,s)
+                    split={i:sum(j==i for _,j in future.values()) for i in sorted(queues) if i in (m,3)}
+                    log('PROGRESS',int(now-start),'s mode',m,'active',len(future),
+                        'by mode',split,'left',len(queues[m])+split[m],'blocks',s['blocks'])
+                    for n,mode in sorted(future.values()):
+                        r=rec[str(n)]
+                        log('n',n,'mode',mode,'goal',goal(n,r,mode),'next p',min((j['p'] for j in r['jobs']),default=1))
+                    last=now
                 done,_=wait(future,timeout=.2,return_when=FIRST_COMPLETED)
                 for f in done:
                     n,r,b=f.result()
-                    del future[f]
-                    before=rec[str(n)]
+                    expected,mode=future.pop(f)
+                    require(n==expected,'Worker returned the wrong target')
                     rec[str(n)]=r
                     s['blocks']+=b
                     if not r['goal'] and b:
-                        r.pop('assigned',None)
-                        log('STAGE',n,'D,Z',r['done'],'excluded',r['a'],'primitive',r['p'])
-                    if not eligible(r,m):
-                        t=best(r,'p' if m==2 else 'a')
-                        log('PRIMITIVE' if m==2 else 'CERTIFIED MINIMUM' if certified(r) else 'V13 DISCOVERY',n,t,'H',H(t))
-                        require(m==2 or certified(r) or r.get('legacy_hit'),'Premature result')
-                    if eligible(r,m):queue.add(n)
-                if now-last>=args.interval:
-                    save(args.data,s)
-                    log('PROGRESS',int(now-start),'s mode',m,'active',len(future),'left',len(queue)+len(future),'blocks',s['blocks'])
-                    for n in sorted(future.values()):
-                        r=rec[str(n)]
-                        log('n',n,'goal',goal(n,r,m),'next p',min((j['p'] for j in r['jobs']),default=1))
-                    last=now
+                        reported.discard((n,mode))
+                        log('STAGE',n,'mode',mode,'D,Z',r['done'],'excluded',r['a'],'primitive',r['p'])
+                    if eligible(r,mode):
+                        queues[mode].add(n)
+                    else:
+                        t=best(r,'p' if mode==2 else 'a')
+                        log('PRIMITIVE' if mode==2 else 'CERTIFIED MINIMUM' if certified(r) else 'V13 DISCOVERY',n,t,'H',H(t))
+                        require(mode==2 or certified(r) or r.get('legacy_hit'),'Premature result')
+                        if mode==3 and m!=3 and eligible(r,m):
+                            queues[m].add(n)
     finally:
         save(args.data,s);export(args.data,s)
         log('SAVED',counts(s))
