@@ -50,10 +50,12 @@ function sources(t){
 }
 function solutionRow(t, nested=false){
   const r=integers[t.n-1];
-  let labels=t.g===1?tag(t.primitive?'Minimum primitive':'Primitive','blue'):
+  let labels=t.g===1?tag('Primitive','blue'):
     'Nonprimitive · '+t.g+'³ × '+link(t.n/t.g**3);
+  if(t.primitive) labels+=' '+tag('Primitive minimum verified');
+  else if(t.g===1&&t.h===r.ph) labels+=' '+tag('Primitive minimum unverified','amber');
   if(t.minimum) labels+=' '+tag('Overall minimum');
-  else if(t.h===r.h) labels+=' '+tag('Smallest known','amber');
+  else if(t.h===r.h) labels+=' '+tag('Overall minimum unverified','amber');
   if(t.b!=null&&t.b===r.b&&r.count>1) labels+=' '+tag('Most balanced','violet');
   if(t.n===3 && t.h>10n**20n) labels+=' '+tag('Booker–Sutherland','amber');
   const src=t.codes.length>1?`<details><summary>${esc(credits[t.codes[0]][0])} +${t.codes.length-1}</summary>${sources(t)}</details>`:sources(t);
@@ -78,7 +80,7 @@ function detail(r){
 function integerRow(r){
   const open=expanded===r.n;
   return `<tr data-n="${r.n}"><td><button aria-expanded="${open}">${open?'−':'+'} &nbsp;${fmt(r.n)}</button></td>
-   <td>${tag(r.status,r.status)}${r.active?' '+tag('Pending','amber'):''}</td><td>${r.count}</td>
+   <td>${tag(r.status,r.status)}${r.active?' '+tag('Search active','amber'):''}</td><td>${r.count}</td>
    <td>${check(r.h,r.minimum)}</td><td>${check(r.ph,r.primitive)}</td><td>${fixed(r.b)}</td>
    <td>${fmt(r.a)}</td><td class="${r.status==='Open'&&![3,6].includes(r.mod)?'rare':''}">${r.mod}</td>
    <td>${r.rho?.toFixed(4)??'—'}</td></tr>`+(open?`<tr><td class="expanded" colspan="9">${detail(r)}</td></tr>`:'');
@@ -103,7 +105,26 @@ function draw(){
   $('prev').disabled=!page;
   $('next').disabled=(page+1)*size>=rows.length;
 }
+function minimumMatch(row, f){
+  if(!f.proof)return true;
+  const parent=integers[row.n-1];
+  const amongPrimitive=!!f.scope;
+  const height=amongPrimitive?parent.ph:parent.h;
+  if(height==null)return false;
+  // A taller triple is already known to be nonminimal.
+  if(mode==='sol' && (row.h!==height || (amongPrimitive && row.g!==1)))return false;
+  const verified=amongPrimitive?parent.primitive:parent.minimum;
+  return verified===(f.proof==='Verified');
+}
 function refresh(){
+  const overallOnly=mode==='int'?$('known').value==='Only nonprimitive known':$('kind').value==='Nonprimitive';
+  const filtering=!!$('proof').value;
+  if(!filtering||overallOnly)$('scope').value='';
+  $('scopeLabel').hidden=!filtering||overallOnly;
+  $('proofHelp').hidden=!filtering;
+  const scope=$('scope').value?'among primitive triples':'overall';
+  $('proofHelp').textContent='Comparing heights '+scope+'. '+($('proof').value==='Verified'?
+    'All smaller heights have been excluded.':'The smallest known height still needs verification.');
   const f=Object.fromEntries([...$('filters').querySelectorAll('input,select')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value.trim().replaceAll(',','')]));
   const valid=['lo','hi','find','minH','maxH'].every(k=>/^\d*$/.test(f[k])) &&
     ['minB','maxB'].every(k=>!f[k]||Number.isFinite(Number(f[k])));
@@ -111,14 +132,12 @@ function refresh(){
   rows=(mode==='int'?integers:solutions).filter(r=>{
     if(!valid||f.find&&r.n!==+f.find||f.lo&&r.n<+f.lo||f.hi&&r.n>+f.hi||
        f.mod&&r.mod!==+f.mod||f.range==='low'&&r.n>1000||f.range==='high'&&r.n<=1000)return false;
-    const parent=integers[r.n-1];
-    if(f.proof==='Overall verified'&&!r.minimum||f.proof==='Primitive verified'&&!r.primitive||
-       f.proof==='Overall pending'&&(!r.h||parent.minimum||r.h!==parent.h)||
-       f.proof==='Primitive pending'&&(!parent.ph||parent.primitive||mode==='sol'&&(r.g!==1||r.h!==parent.ph)))return false;
+    if(!minimumMatch(r,f))return false;
     if(mode==='int'){
+      if(f.known==='Known'&&!r.ph)return false;
+      if(f.known==='Only nonprimitive known'&&(!r.count||r.ph))return false;
       if(f.status==='Multiple')return r.count>1;
-      if(f.status==='No primitive known')return !!r.count&&!r.ph;
-      if(f.status==='Discovery pending')return r.active;
+      if(f.status==='Discovery search active')return r.active;
       return !f.status||r.status===f.status;
     }
     if(f.kind&&(f.kind==='Primitive')!==(r.g===1)||r.h<low||top!=null&&r.h>top||
@@ -188,7 +207,7 @@ document.addEventListener('click',e=>{
 });
 const rankings=[
   ['Most recorded triples','int','count',-1,{status:'Multiple'}],
-  ['Largest verified minima','int','h',-1,{proof:'Overall verified'}],
+  ['Largest verified minima','int','h',-1,{proof:'Verified'}],
   ['Deepest open searches','int','a',-1,{status:'Open'}],
   ['Most balanced · H ≥ 1,000,000','sol','b',1,{minH:'1000000',finite:true}],
   ['Highest boredom','sol','b',-1,{finite:true}],

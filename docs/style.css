@@ -106,3 +106,6 @@ td,th{padding:8px}
 td details[open]{white-space:normal;width:290px;line-height:1.75}
 td details summary{white-space:nowrap}
 #sheet{scroll-padding-top:48px}
+
+#filters [hidden],#proofHelp[hidden]{display:none!important}
+#proofHelp{font-size:13px;margin:12px 20px 0}

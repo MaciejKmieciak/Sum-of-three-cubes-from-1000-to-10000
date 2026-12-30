@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sums of three cubes · Maciej Kmieciak</title>
 <meta name="description" content="Explore verified integer triples, search bounds and minimum heights for the sum of three cubes from 1 to 10,000.">
-<link rel="stylesheet" href="style.css?e26cfe0f2dde6aef">
-<script defer src="data.js?f03b0240e919492a"></script><script defer src="app.js?07ba2f868b1057d3"></script>
+<link rel="stylesheet" href="style.css?5a7d14d5dd37e5f1">
+<script defer src="data.js?4dc32a08414509ed"></script><script defer src="app.js?cadff59147a6d000"></script>
 </head><body>
 <header><div class="wrap bar">
 <a class="brand" href="#"><span>∑</span> Three Cubes</a>
@@ -34,9 +34,11 @@
 <div class="flex">
 <label>Find n<input id="find" placeholder="e.g. 2328" inputmode="numeric"></label>
 <label>Range<select id="range"><option value="">1–10,000</option><option value="low">1–1,000</option><option value="high">1,001–10,000</option></select></label>
-<label class="int">Status<select id="status"><option value="">All statuses</option><option>Solved</option><option>Open</option><option>Impossible</option><option>Multiple</option><option>No primitive known</option><option>Discovery pending</option></select></label>
-<label class="sol">Type<select id="kind"><option value="">All triples</option><option>Primitive</option><option>Nonprimitive</option></select></label>
-<label>Minimum<select id="proof"><option value="">Any proof status</option><option>Overall verified</option><option>Primitive verified</option><option>Overall pending</option><option>Primitive pending</option></select></label>
+<label class="int">Status<select id="status"><option value="">All statuses</option><option>Solved</option><option>Open</option><option>Impossible</option><option>Multiple</option><option>Discovery search active</option></select></label>
+<label class="int">Primitive solution<select id="known"><option value="">Any</option><option>Known</option><option>Only nonprimitive known</option></select></label>
+<label class="sol">Primitivity<select id="kind"><option value="">All triples</option><option>Primitive</option><option>Nonprimitive</option></select></label>
+<label>Minimum height<select id="proof"><option value="">Any</option><option>Verified</option><option>Unverified</option></select></label>
+<label id="scopeLabel" hidden>Compare heights<select id="scope"><option value="">Overall</option><option>Among primitive triples</option></select></label>
 <button type="button" id="more" aria-expanded="false">More filters +</button><button type="reset">Reset</button>
 </div>
 <div id="extra" class="flex" hidden>
@@ -49,6 +51,7 @@
 <label class="sol"><input type="checkbox" id="finite"> Exclude zeros</label>
 </div>
 </form>
+<p id="proofHelp" hidden></p>
 <div class="bar result"><span id="count" aria-live="polite"></span><div id="pager"><button id="prev" aria-label="Previous page">←</button> <span id="page"></span> <button id="next" aria-label="Next page">→</button></div></div>
 <div id="sheet" tabindex="0"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
 <p id="legend"></p>
@@ -66,6 +69,6 @@
 </div></section>
 <section id="downloads"><small>CSV downloads</small><h2>Take the data</h2>
 <p>Import coordinates and heights as text to preserve every digit.</p>
-<div class="flex"><a href="solutions.csv?529a96ccd7ac8f91" download>↓ Solutions with sources</a><a href="coverage.csv?366f8202023edb7a" download>↓ Bounds &amp; minima</a><a href="triples.csv?ee27f128ce53ae37" download>↓ Compact triples</a></div></section>
+<div class="flex"><a href="solutions.csv?5f2f25381a23d632" download>↓ Solutions with sources</a><a href="coverage.csv?f787238ea135f07a" download>↓ Bounds &amp; minima</a><a href="triples.csv?32e88d4bf2b28802" download>↓ Compact triples</a></div></section>
 </main><footer class="wrap bar"><span>Maciej Kmieciak · Sums of three cubes</span><a href="#">Back to top ↑</a></footer>
 </body></html>
