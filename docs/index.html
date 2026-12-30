@@ -1,156 +1,71 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A verified catalogue of integer representations as sums of three cubes, for every positive integer from 1 to 10,000.">
-  <meta name="theme-color" content="#f5f3ed">
-  <title>Sums of Three Cubes — 1 to 10,000</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%231b4e45'/%3E%3Cpath d='M13 21l19-11 19 11v22L32 54 13 43zM13 21l19 11 19-11M32 32v22' stroke='%23f8f6ee' stroke-width='3' fill='none'/%3E%3C/svg%3E">
-  <script>
-  // A stale HTML page can still discover a newly deployed catalogue.
-  (() => {
-    if (!['http:', 'https:'].includes(location.protocol)) return;
-    const currentRelease = '28008e0fdb00449e03dfa0ee';
-    const currentBuild = 1798636801050;
-    let checking = false, lastChecked = 0;
-    async function checkForUpdate(force = false) {
-      if (checking || (!force && Date.now() - lastChecked < 30000)) return;
-      checking = true;
-      lastChecked = Date.now();
-      try {
-        const manifestUrl = new URL('version.json', document.baseURI);
-        manifestUrl.searchParams.set('_', String(lastChecked));
-        const response = await fetch(manifestUrl, {cache:'no-store', credentials:'same-origin'});
-        if (!response.ok) return;
-        const latest = await response.json();
-        if (!latest || !/^[0-9a-f]{24}$/.test(latest.release) ||
-            !Number.isSafeInteger(latest.generated_at) || latest.generated_at <= currentBuild ||
-            latest.release === currentRelease) return;
-        // Force a new HTML URL, not just a new asset URL. Preserve deep links
-        // and any unrelated query parameters; do not loop while CDN caches
-        // are propagating the deployment.
-        const fresh = new URL(location.href);
-        if (fresh.searchParams.get('release') === latest.release) return;
-        fresh.searchParams.set('release', latest.release);
-        location.replace(fresh.href);
-      } catch (_) {
-        // Offline, blocked, or briefly unavailable: use the current catalogue.
-      } finally {
-        checking = false;
-      }
-    }
-    checkForUpdate();
-    window.addEventListener('pageshow', e => { if (e.persisted) checkForUpdate(true); });
-    // Also check when returning to an existing tab, without an active timer.
-    window.addEventListener('focus', () => checkForUpdate());
-  })();
-  </script>
-  <link rel="stylesheet" href="styles.css?v=7281f32863c0573d">
-  <script defer src="data.js?v=74da569809686402"></script>
-  <script defer src="app.js?v=ee612df0f34491ea"></script>
-</head>
-<body>
-  <a class="skip" href="#catalogue">Skip to catalogue</a>
-  <header class="topbar">
-    <div class="wrap top-inner">
-      <a class="brand" href="#" aria-label="Three Cubes home"><span class="brand-mark" aria-hidden="true">∑</span><span>Three Cubes<span class="brand-sub">AN INTEGER CATALOGUE</span></span></a>
-      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=d67a31dfabcd79e2" download><span aria-hidden="true">↓</span> CSV data</a></nav>
-    </div>
-  </header>
-  <main>
-    <section class="hero wrap" aria-labelledby="main-title">
-      <div>
-        <div class="eyebrow"><span class="dot"></span> RESEARCH CATALOGUE <span class="subtle">/</span> <span id="snapshot">Archived snapshot</span></div>
-        <h1 id="main-title">Sums of<br>three cubes<span class="accent">.</span></h1>
-        <p class="lead">An integer-by-integer catalogue of representations for every <i>n</i> from 1 to 10,000. Exact solutions, modular obstructions, and the frontier of the search.</p>
-        <a class="primary" href="#catalogue">Explore the catalogue <span aria-hidden="true">↓</span></a>
-      </div>
-      <div class="equation-panel">
-        <div class="equation-overline"><span>THE DIOPHANTINE EQUATION</span><span>ℤ³</span></div>
-        <div class="equation" aria-label="x cubed plus y cubed plus z cubed equals n"><i>x</i><sup>3</sup> + <i>y</i><sup>3</sup> + <i>z</i><sup>3</sup> <span>= <i>n</i></span></div>
-        <div class="eq-divider"></div>
-        <div class="eq-bottom"><span>1 ≤ <i>n</i> ≤ 10,000</span><span> <i>x</i>, <i>y</i>, <i>z</i> ∈ ℤ</span></div>
-      </div>
-    </section>
-    <section class="overview wrap" aria-label="Catalogue overview">
-      <div class="stat"><div class="stat-label"><span class="legend-dot solved"></span> Represented</div><div class="stat-number" id="solved-count">—</div><div class="stat-detail">Exact integer triples</div></div>
-      <div class="stat"><div class="stat-label"><span class="legend-dot open"></span> Unresolved</div><div class="stat-number" id="open-count">—</div><div class="stat-detail">No representation in catalogue</div></div>
-      <div class="stat"><div class="stat-label"><span class="legend-dot impossible"></span> Impossible</div><div class="stat-number" id="impossible-count">—</div><div class="stat-detail">4 or 5 modulo 9</div></div>
-      <div class="progress-card"><div class="progress-top"><span>Admissible integers represented</span><strong id="percent">—</strong></div><div class="progress-track" role="progressbar" aria-label="Admissible integers represented" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div><div id="progress-description" class="stat-detail"></div></div>
-    </section>
-    <section class="wrap campaign">
-      <div class="section-head"><div><div class="eyebrow">SEARCH PROGRESS · 1,001–10,000</div><h2>Three search goals</h2><p id="run-info"></p></div>
-        <a class="secondary" href="triples.csv?v=cc47dddecee78d3a" download>↓ All recorded triples</a></div>
-      <div class="goals" id="goals"></div>
-    </section>
-    <section class="catalogue wrap" id="catalogue">
-      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>Coordinates are ordered by absolute value. The catalogue favors primitive triples. New V14 stages show certified minima. Inherited V13 cone stages can report unverified minima. Expand a triple count to see other representations.</p></div><a class="secondary" href="solutions.csv?v=d67a31dfabcd79e2" download>↓ Download all 10,000 rows</a></div>
-      <div class="table-shell">
-        <div class="controls">
-          <div class="filter-tabs" role="group" aria-label="Filter by status">
-            <button type="button" class="tab" data-status="all" aria-pressed="false">All <span id="tab-all"></span></button>
-            <button type="button" class="tab active" data-status="solved" aria-pressed="true">Solved <span id="tab-solved"></span></button>
-            <button type="button" class="tab" data-status="open" aria-pressed="false">Unresolved <span id="tab-open"></span></button>
-            <button type="button" class="tab" data-status="impossible" aria-pressed="false">Impossible <span id="tab-impossible"></span></button>
-          </div>
-          <div class="minimum-controls">
-            <label>View <select id="view"><option value="">Catalogue</option><option value="any">Minimum · any solution</option><option value="primitive">Minimum · primitive only</option></select></label>
-            <label id="verification" hidden>Show <select id="verified"><option value="">All results</option><option value="gap">Shorter solution possible</option><option value="done">Verified minima</option><option value="missing">No known triple</option></select></label>
-            <a href="coverage.csv?v=ed10ed79fcefd5fe" download>↓ Search limits CSV</a>
-          </div>
-          <div class="search-controls">
-            <label class="search-box"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Find n or range (e.g. 1020)" aria-label="Search for target number or range" autocomplete="off"></label>
-            <div class="range-buttons" role="group" aria-label="Filter by number range">
-              <button type="button" class="range-button" data-range="1-1000" aria-pressed="false">1 - 1000</button>
-              <button type="button" class="range-button active" data-range="1001-10000" aria-pressed="true">1001 - 10000</button>
-            </div>
-            <div class="range-buttons" id="types" role="group" aria-label="Filter solved rows by solution type">
-              <button type="button" class="range-button active" data-kind="primitive" aria-pressed="true">Primitive solutions</button>
-              <button type="button" class="range-button active" data-kind="nonprimitive" aria-pressed="true">Nonprimitive solutions</button>
-            </div>
-            <label class="sort-control" for="sort"><span>Sort by:</span><select id="sort">
-              <option value="asc">n - ascending</option>
-              <option value="desc">n - descending</option>
-              <option value="height-desc" selected>Solution size - descending</option>
-              <option value="height-asc">Solution size - ascending</option>
-              <option value="rho-asc">Density ρ(n) - ascending</option>
-              <option value="rho-desc">Density ρ(n) - descending</option>
-            </select></label>
-          </div>
-        </div>
-        <div class="table-info"><span id="results" role="status" aria-live="polite">Loading catalogue…</span><span>All matching rows · one page</span></div>
-        <div class="scroll-strip" id="scroll-strip" hidden>
-          <button type="button" id="scroll-prev" aria-label="Scroll table left">←</button>
-          <input type="range" min="0" value="0" id="scroll-position" aria-label="Horizontal table position" aria-controls="table-pane">
-          <button type="button" id="scroll-next" aria-label="Scroll table right">→</button>
-        </div>
-        <div class="table-scroll" id="table-pane" tabindex="0" role="region" aria-label="Scrollable catalogue table">
-          <table id="catalogue-table">
-            <thead><tr id="minimum-head" hidden><th>n</th><th>Search limit</th><th>Best known H</th><th>Heights to check</th><th>Best known triple (x, y, z)</th></tr>
-            <tr id="normal-head"><th scope="col" class="n-column">n</th><th scope="col">Status</th><th scope="col" class="coordinate">x</th><th scope="col" class="coordinate">y</th><th scope="col" class="coordinate">z</th><th scope="col" id="density-heading" class="coordinate" title="Conjectured solution density">Density ρ(n)</th><th scope="col" class="modulo">Modulo 9</th><th scope="col" class="kind">Primitive? Minimal?</th><th scope="col" class="credit">Source (if external)</th></tr></thead>
-            <tbody id="rows"><tr><td colspan="9">Loading…</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-      <p class="table-footnote">Select a minimum view to see inclusive search limits and the heights still worth checking. Each view uses the shortest known triple in its category, even if the catalogue features a different one. The search limits CSV contains all 7,778 admissible integers.</p>
-      <p class="table-footnote">Solution size (height) <i>H</i> = max(|<i>x</i>|, |<i>y</i>|, |<i>z</i>|). “No solution through” is a finite searched-height statement, not a proof of global impossibility. A verified minimum has a known triple of height H and a complete exclusion through H − 1. The featured triple for 3 is an exception to the usual display order.</p>
-      <p class="table-footnote"><strong>Conjectured solution density ρ(n)</strong> estimates how quickly the number of solutions grows with height. For noncubes, counting permutations once, the conjectured leading term is ρ(n) ln H. For the same increase in log height, a larger ρ(n) predicts more solutions on average. For perfect cubes the displayed finite product is only a comparison value. The family (a, t, −t) already gives linearly many solutions for a³.</p>
-      <p class="table-footnote">The estimates follow <a href="https://arxiv.org/abs/2007.01209">Booker &amp; Sutherland, §2.1</a>. We use the search project’s density estimates when available and a tapered product over primes up to 10 million for all remaining admissible targets. The table rounds to six decimals. Sorting and CSV export use the unrounded estimates.</p>
-    </section>
-    <section class="method wrap" id="method">
-      <div class="eyebrow">ABOUT THE DATA</div>
-      <h2>Search, proof &amp; provenance</h2>
-      <div class="method-grid">
-        <article class="method-card"><h3>Why 4 and 5 are impossible</h3><p>Every integer cube is congruent to −1, 0 or 1 modulo 9. The sum of three such residues cannot be 4 or 5 modulo 9. These entries are impossible at any height.</p><div class="residue-list" aria-label="Residues modulo 9: impossible 4 and 5"><span>0</span><span>1</span><span>2</span><span>3</span><span class="blocked">4</span><span class="blocked">5</span><span>6</span><span>7</span><span>8</span></div></article>
-        <article class="method-card"><h3>What a search bound means</h3><p>The project uses <i>d</i> = |<i>x</i> + <i>y</i>| and the smallest-coordinate bound <i>Z</i>. Published height bounds are computed from completed rectangles only; partially searched strips are not counted as complete. For the seven unresolved targets below 1,000, we compute the height limit from the 2020 Charity Engine search reported by <a href="https://arxiv.org/abs/2007.01209" target="_blank" rel="noopener">Booker &amp; Sutherland (2021), §5</a>. That search used <i>Z</i> = 10<sup>19</sup> and <i>D</i> = ⌊<i>Z</i>/54⌋. The limit on <i>d</i> makes the complete height smaller than <i>Z</i>.</p><p id="checkpoint-copy" class="small-muted"></p></article>
-        <article class="method-card"><h3>Cube multiples</h3><p>If <i>m</i> has a solution (<i>a</i>, <i>b</i>, <i>c</i>), then <i>g</i><sup>3</sup><i>m</i> has the solution (<i>ga</i>, <i>gb</i>, <i>gc</i>). The Primitive? Minimal? column links nonprimitive triples to the base integer. “Minimal primitive” means that the displayed primitive triple has the smallest possible height among primitive representations. A primitive triple has gcd(|x|, |y|, |z|) = 1. Grey coordinates indicate a nonprimitive triple. Hover over its classification or check the CSV for the completed primitive search height. Every admissible target was checked through H = 100,000. Search limits include completed checkpoint coverage and separate primitive searches.</p><a class="example-link" href="#n-8160">8,160 = 2³ × 1,020 <span>↗</span></a></article>
-        <article class="method-card"><h3>Sources &amp; verification</h3><ul><li>Verified project solutions and completed search bounds for each target. External sources appear for solutions with H ≥ 1,000,000 and for published search bounds. The CSV retains full credits.</li><li>Direct integer enumeration (H ≤ 100,000) and <a href="https://www.asahi-net.or.jp/~KC2H-MSM/mathland/math04/matb0100.htm" target="_blank" rel="noopener">Hisanori Mishima’s tables</a> (per-row links).</li><li><a href="https://wwwuser.gwdguser.de/~jjahnel/Arbeiten/Liste/threecubes_20070419.txt" target="_blank" rel="noopener">Elsenhans &amp; Jahnel’s published data</a> and <a href="https://arxiv.org/abs/2007.01209" target="_blank" rel="noopener">Booker &amp; Sutherland, <i>On a question of Mordell</i></a>.</li></ul><p>Every coordinate is stored as a decimal string, verified using exact arbitrary-precision integers. We feature the large Booker &amp; Sutherland triple for 3. Inherited V13 discoveries may have unverified minima. New V14 stages display certified minima. For older entries we prefer primitive solutions. Otherwise we show the lowest-height known nonprimitive triple. The catalogue is not an exhaustive list of every possible representation.</p></article>
-      </div>
-    </section>
-  </main>
-  <footer class="footer"><div class="wrap footer-inner"><span>Three Cubes · Integer catalogue 1–10,000</span><a href="#catalogue">Back to catalogue ↑</a></div></footer>
-  <a class="back-catalogue" href="#catalogue" id="back-catalogue" hidden>↑ Catalogue filters</a>
-  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=d67a31dfabcd79e2" download>Download the complete CSV instead.</a></div></noscript>
-</body>
-</html>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sums of three cubes · Maciej Kmieciak</title>
+<meta name="description" content="Explore verified integer triples, search bounds and minimum heights for the sum of three cubes from 1 to 10,000.">
+<link rel="stylesheet" href="style.css?e26cfe0f2dde6aef">
+<script defer src="data.js?f03b0240e919492a"></script><script defer src="app.js?07ba2f868b1057d3"></script>
+</head><body>
+<header><div class="wrap bar">
+<a class="brand" href="#"><span>∑</span> Three Cubes</a>
+<nav><a href="#catalogue">Catalogue</a><a href="#records">Records</a><a href="#method">Method</a><a href="#downloads">↓ Data</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<div><small>Research catalogue &nbsp; / &nbsp; <time id="date"></time></small>
+<h1>Sums of three cubes<span>.</span></h1>
+<p>Explore integer solutions for every <i>n</i> from 1 to 10,000.</p></div>
+<div class="art"><svg viewBox="0 0 310 120" aria-hidden="true">
+<defs><g id="cube" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round">
+<path d="M0 0l38 -19 38 19 -38 19Z" fill="#fffae9"/>
+<path d="M0 0v42l38 19V19Z" fill="#c6dfcc"/>
+<path d="M38 19l38 -19v42L38 61Z" fill="#78a899"/>
+<path d="M0 14l38 19 38 -19M0 28l38 19 38 -19M13 48V6.5l38 -19M25 54V12.5l38 -19M63 48V6.5l-38 -19M51 54V12.5l-38 -19" fill="none" stroke-width=".8"/></g></defs>
+<use href="#cube" x="14" y="34"/><use href="#cube" transform="translate(123 48) scale(.8)"/>
+<use href="#cube" transform="translate(220 62) scale(.6)"/>
+<path d="M7 105h274M94 61h17m-8.5 -8.5v17m90 -8.5h17m-8.5 -8.5v17" stroke="#ad582d" stroke-width="2"/></svg>
+<i>x³ + y³ + z³ = n</i></div></section>
+<div id="totals"></div>
+<details id="progress"><summary>Search progress &nbsp; · &nbsp; 1,001–10,000</summary><div id="goals"></div>
+<p>These figures include external results. The search program tracks its own queue independently.</p></details>
+<section id="catalogue">
+<div id="tabs"><button id="integers">Integers</button><button id="solutions">Solutions</button></div>
+<form id="filters">
+<div class="flex">
+<label>Find n<input id="find" placeholder="e.g. 2328" inputmode="numeric"></label>
+<label>Range<select id="range"><option value="">1–10,000</option><option value="low">1–1,000</option><option value="high">1,001–10,000</option></select></label>
+<label class="int">Status<select id="status"><option value="">All statuses</option><option>Solved</option><option>Open</option><option>Impossible</option><option>Multiple</option><option>No primitive known</option><option>Discovery pending</option></select></label>
+<label class="sol">Type<select id="kind"><option value="">All triples</option><option>Primitive</option><option>Nonprimitive</option></select></label>
+<label>Minimum<select id="proof"><option value="">Any proof status</option><option>Overall verified</option><option>Primitive verified</option><option>Overall pending</option><option>Primitive pending</option></select></label>
+<button type="button" id="more" aria-expanded="false">More filters +</button><button type="reset">Reset</button>
+</div>
+<div id="extra" class="flex" hidden>
+<label>From n<input id="lo" inputmode="numeric"></label><label>To n<input id="hi" inputmode="numeric"></label>
+<label>Modulo 9<select id="mod"><option value="">All</option></select></label>
+<label class="sol">Min H<input id="minH" inputmode="numeric"></label><label class="sol">Max H<input id="maxH" inputmode="numeric"></label>
+<label class="sol">Min B<input id="minB" inputmode="decimal"></label><label class="sol">Max B<input id="maxB" inputmode="decimal"></label>
+<label class="sol">Source<select id="source"><option value="">All sources</option><option>Published or public</option><option>V14 checkpoint</option><option>Enumeration</option><option>GCD reduction</option></select></label>
+<label class="sol"><input type="checkbox" id="unique"> Distinct magnitudes</label>
+<label class="sol"><input type="checkbox" id="finite"> Exclude zeros</label>
+</div>
+</form>
+<div class="bar result"><span id="count" aria-live="polite"></span><div id="pager"><button id="prev" aria-label="Previous page">←</button> <span id="page"></span> <button id="next" aria-label="Next page">→</button></div></div>
+<div id="sheet" tabindex="0"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p id="legend"></p>
+</section>
+<section id="records"><small>Explore the data</small><h2>Records</h2>
+<p>Select a record to open its ranking. Only recorded triples enter the comparisons.</p><div id="ranks"></div></section>
+<section id="method"><small>Reading the catalogue</small><h2>Method &amp; sources</h2>
+<div class="methods">
+<article><h3>What counts as a solution?</h3>Each triple satisfies x³ + y³ + z³ = n in exact integer arithmetic. Permutations count once. A triple is primitive when gcd(|x|, |y|, |z|) = 1. Dividing by a common factor g yields a solution for n/g³. Cubes are 0 or ±1 modulo 9, so residues 4 and 5 are impossible.</article>
+<article><h3>Minimum height</h3>H = max(|x|, |y|, |z|). A check mark means that searches exclude every smaller height for that category. Exclusions are inclusive and rely on the recorded computations. A discovery can be verified while its minimum remains unknown. Open means no triple in this catalogue.</article>
+<article><h3>Boredom Index</h3>B = ln(H / min(|x|, |y|, |z|)). Smaller values mean more balanced magnitudes. Zero coordinates give an undefined score, shown as a dash and omitted from rankings. A lowest known score can change as new solutions arrive.</article>
+<article><h3>Search coverage</h3>Completed searches bound d = |x + y| and |z| with coordinates ordered by magnitude. Only established height exclusions enter the table. An unrestricted exclusion through H for g³m excludes solutions for m through ⌊H/g⌋. Combining primitive exclusions over every possible gcd also gives an overall bound.</article>
+<article><h3>Catalogue scope</h3>Project checkpoints, earlier catalogues and public tables are combined with a fresh enumeration through H = 100,000 excluding pairs that cancel exactly. Previously recorded cancelling triples remain. The catalogue is selective above that height. Source links document appearances, not priority.</article>
+<article><h3>References</h3><a href="https://wwwuser.gwdguser.de/~jjahnel/Arbeiten/Liste/threecubes_20070419.txt">Elsenhans &amp; Jahnel</a> · <a href="https://www.asahi-net.or.jp/~kc2h-msm/mathland/math04/cube01.htm">Mishima</a> · <a href="https://arxiv.org/abs/1604.07746">Huisman</a> · <a href="https://arxiv.org/abs/1903.04284">Booker</a> · <a href="https://arxiv.org/abs/2007.01209">Booker &amp; Sutherland</a>. See §5.2 of the last paper for the seven open cases below 1,000. The project’s ρ values estimate solution density per unit of log height and are heuristic.</article>
+</div></section>
+<section id="downloads"><small>CSV downloads</small><h2>Take the data</h2>
+<p>Import coordinates and heights as text to preserve every digit.</p>
+<div class="flex"><a href="solutions.csv?529a96ccd7ac8f91" download>↓ Solutions with sources</a><a href="coverage.csv?366f8202023edb7a" download>↓ Bounds &amp; minima</a><a href="triples.csv?ee27f128ce53ae37" download>↓ Compact triples</a></div></section>
+</main><footer class="wrap bar"><span>Maciej Kmieciak · Sums of three cubes</span><a href="#">Back to top ↑</a></footer>
+</body></html>

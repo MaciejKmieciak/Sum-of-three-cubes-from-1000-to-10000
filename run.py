@@ -18,6 +18,7 @@ def calibrate(n):
     except InterruptedError:return None
 
 def work(n,r,m):
+    require(eligible(r,m),f'Ineligible assignment: {n} mode {m}')
     end_time=time.monotonic()+1
     if not r['goal']:
         target=goal(n,r,m)
@@ -40,7 +41,7 @@ def work(n,r,m):
         if end==last:r['extra'].pop(0)
         else:r['extra'][0][2]=end+1
         blocks+=1
-        if kernel.flag.value or time.monotonic()>=end_time:
+        if not eligible(r,m) or kernel.flag.value or time.monotonic()>=end_time:
             r['clock']['seconds']+=time.process_time()-cpu
             return n,r,blocks
     while True:
@@ -60,16 +61,13 @@ def work(n,r,m):
             complete(n,r)
             if r.pop('legacy',False):
                 r['legacy_finished']=True
-                if r['hits']:
-                    r['first']=False
-                    r['legacy_hit']=True
                 # A completed legacy cone was fully archived. Future searches
                 # may safely repeat the part outside its rectangular core.
                 r.pop('cone',None);r.pop('extension_stamp',None)
                 paused=r.pop('paused14',None)
                 if paused and r['first']:r.update(paused)
             break
-        if (m==2 and best(r,'p')) or time.monotonic()>=end_time or kernel.flag.value:break
+        if not eligible(r,m) or time.monotonic()>=end_time or kernel.flag.value:break
     if 'clock' in r:r['clock']['seconds']+=time.process_time()-cpu
     return n,r,blocks
 
@@ -83,6 +81,19 @@ def run(s,args):
     start=last=time.monotonic()
     future={}
     rec=s['records']
+    queues={}
+    def report(n,r,mode):
+        t=best(r,'p' if mode==2 else 'a')
+        require(t is not None and (mode!=1 or certified(r)),f'Premature result for {n}')
+        if mode==3:
+            # Persist the discovery and resumable cursor before announcing it.
+            save(args.data,s)
+            if m!=3 and eligible(r,m):
+                queues[m].add(n)
+        event='PRIMITIVE' if mode==2 else 'CERTIFIED MINIMUM' if certified(r) else 'DISCOVERY'
+        log(event,n,t,'H',H(t),'overall minimum verified' if H(t)==r['a']+1
+            else 'primitive minimum verified' if math.gcd(*t)==1 and H(t)==r['p']+1
+            else 'minimum unverified')
     def prepare(mode):
         pending=[n for n in active(s,mode) if 'probe' not in rec[str(n)]]
         if pending:log('Calibrating',len(pending),'targets')
@@ -98,7 +109,8 @@ def run(s,args):
                     target.update(probe=times[:2],joint=times[2])
                     for t in hits:store(target,n,t)
                     if hits and not eligible(target,mode):
-                        log('CALIBRATION HIT',n,best(target,'p' if mode==2 else 'a'))
+                        log('CALIBRATION HIT',n)
+                        report(n,target,mode)
             if time.monotonic()-last_save>=args.interval:
                 save(args.data,s)
                 log('PROBES',min(i+args.workers,len(pending)),'/',len(pending))
@@ -109,7 +121,7 @@ def run(s,args):
         with ProcessPoolExecutor(args.workers,mp_context=ctx,initializer=init,initargs=(flag,)) as pool:
             s['mode']=m
             log('MODE',m,'remaining',counts(s))
-            queues={m:prepare(m)}
+            queues[m]=prepare(m)
             reported=set()
             while True:
                 now=time.monotonic()
@@ -120,7 +132,7 @@ def run(s,args):
                     primary=len(queues[m])+sum(mode==m for _,mode in future.values())
                     if primary<args.workers and 3 not in queues:
                         queues[3]=prepare(3)
-                    if primary==0:
+                    if not primary and not queues[m]:
                         m=s['mode']=3
                         log('MODE',3,'remaining',counts(s))
                 for mode in ([m,3] if m!=3 else [3]):
@@ -140,7 +152,7 @@ def run(s,args):
                     save(args.data,s)
                     split={i:sum(j==i for _,j in future.values()) for i in sorted(queues) if i in (m,3)}
                     log('PROGRESS',int(now-start),'s mode',m,'active',len(future),
-                        'by mode',split,'left',len(queues[m])+split[m],'blocks',s['blocks'])
+                        'by mode',split,'left',len(queues[m])+split[m],'unresolved',len(active(s,3)),'blocks',s['blocks'])
                     for n,mode in sorted(future.values()):
                         r=rec[str(n)]
                         log('n',n,'mode',mode,'goal',goal(n,r,mode),'next p',min((j['p'] for j in r['jobs']),default=1))
@@ -158,18 +170,14 @@ def run(s,args):
                     if eligible(r,mode):
                         queues[mode].add(n)
                     else:
-                        t=best(r,'p' if mode==2 else 'a')
-                        log('PRIMITIVE' if mode==2 else 'CERTIFIED MINIMUM' if certified(r) else 'V13 DISCOVERY',n,t,'H',H(t))
-                        require(mode==2 or certified(r) or r.get('legacy_hit'),'Premature result')
-                        if mode==3 and m!=3 and eligible(r,m):
-                            queues[m].add(n)
+                        report(n,r,mode)
     finally:
         save(args.data,s);export(args.data,s)
         log('SAVED',counts(s))
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--mode',type=int,choices=(1,2,3),default=3,help='1 certify overall minima, 2 find missing primitives, 3 certify first solutions')
+    p.add_argument('--mode',type=int,choices=(1,2,3),default=3,help='1 certify overall minima, 2 find missing primitives, 3 find the first verified triple')
     p.add_argument('--data',type=Path,default=DEFAULT)
     p.add_argument('--workers',type=int,default=1)
     p.add_argument('--seconds',type=float,default=0)

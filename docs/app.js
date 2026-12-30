@@ -1,224 +1,207 @@
 'use strict';
-(() => {
-  const {meta,rows}=window.CUBES_DATA;
-  const $=id=>document.getElementById(id);
-  const fmt=v=>String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
-  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const statusLabels={solved:'Solved',open:'Unresolved',impossible:'Impossible'};
-  let status='solved',highlight=null,matches=[];
-  const selectedRanges=new Set(['1001-10000']);
-  $('snapshot').textContent=meta.snapshot;
-  for (const k of Object.keys(statusLabels)){
-    $(k+'-count').textContent=fmt(meta.counts[k]);
-    $('tab-'+k).textContent=fmt(meta.counts[k]);
-  }
-  $('tab-all').textContent=fmt(meta.total);
-  const percent=100*meta.counts.solved/meta.admissible;
-  $('percent').textContent=percent.toFixed(2)+'%';
-  $('progress-fill').style.width=percent+'%';
-  $('progress').setAttribute('aria-valuenow',percent.toFixed(2));
-  $('progress-description').textContent=fmt(meta.counts.solved)+' of '+fmt(meta.admissible)+' admissible targets · '+fmt(meta.projectCount)+' solved in 1,001–10,000';
-
-  const link=n=>'<a href="#n-'+n+'">'+fmt(n)+'</a>';
-  const badge=r=>'<span class="status '+r.status+'"><span class="status-dot"></span>'+statusLabels[r.status]+'</span>';
-  const project=rows.filter(r=>r.n>1000&&r.status!=='impossible');
-  const solved=project.filter(r=>r.xyz);
-  $('run-info').textContent=(meta.mode?'Mode '+meta.mode+' · '+fmt(meta.blocks)+' completed segments · ':'')+
-    fmt(project.filter(r=>r.stage).length)+' stages in progress or paused · '+fmt(project.filter(r=>r.cone).length)+' inherited V13 cone stages';
-  $('goals').innerHTML=[
-    ['01','Minimum verified',solved.filter(r=>r.any_minimum).length,solved.length],
-    ['02','Primitive known',solved.filter(r=>r.primitive_xyz).length,solved.length],
-    ['03','Represented',solved.length,project.length]
-  ].map(([id,title,count,total])=>'<article><div><b>'+id+' &nbsp; '+title+'</b><span>'+fmt(total-count)+' left</span></div><strong>'+fmt(count)+' <small>/ '+fmt(total)+'</small></strong><progress aria-label="'+title+'" max="'+total+'" value="'+count+'"></progress></article>').join('');
-  function archive(r){
-    let out=badge(r);
-    if(r.cone)out+='<small class="stage">V13 · cone '+fmt(r.cone)+'</small>';
-    if(r.legacy_hit)out+='<small class="stage">V13 discovery · '+(r.any_minimum?'minimum verified':'minimum unverified')+'</small>';
-    return out;
-  }
-  const kinds=new Set(['primitive','nonprimitive']);
-  function extraCells(r){
-    const special=r.status==='open'&&r.mod9!==3&&r.mod9!==6;
-    const mod=fmt(r.n)+' ≡ '+r.mod9+' (mod 9)';
-    let kind='',title='';
-    if(r.gcd===1){
-      kind=r.primitive_minimum && r.height===r.primitive_height ? 'Minimal primitive' : 'Primitive';
-    }else if(r.gcd>1){
-      kind='Nonprimitive: '+r.gcd+'³ × '+link(r.n/(r.gcd**3));
-      if(r.primitive_bound)title='No primitive solution through H = '+fmt(r.primitive_bound);
-    }
-    if(r.gcd===1)title='No primitive solution through '+fmt(r.primitive_bound);
-    if(r.xyz)title='No solution through '+fmt(r.bound)+'. '+title;
-    if(r.triples){
-      const id='triples-'+r.n;
-      kind+='<button type="button" class="more-triples" aria-expanded="false" aria-controls="'+id+'">'+r.triples.length+' triples</button>'+
-        '<div class="triple-list" id="'+id+'" hidden>'+r.triples.map(t=>'<div>('+t.map(fmt).join(', ')+')</div>').join('')+'</div>';
-    }
-    const source=r.url&&r.source&&(!r.xyz||BigInt(r.height)>=1000000n)
-      ?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.source)+'</a>':'';
-    return '<td class="modulo'+(special?' congruence-unusual':'')+'">'+mod+'</td>'+
-      '<td class="kind" title="'+title+'">'+kind+'</td><td class="credit">'+source+'</td>';
-  }
-
-  const showDensity=()=>status!=='impossible';
-  const view=()=>$('view').value;
-  const bestHeight=r=>view()?r[view()+'_height']:r.height;
-  function minimumRow(r){
-    const k=view(),base='<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n">'+link(r.n)+'</td>';
-    if(r.status==='impossible')return base+'<td colspan="4">Impossible modulo 9</td></tr>';
-    const b=k==='any'?r.bound:r.primitive_bound;
-    const label=k==='any'?'No solution through ':'No primitive solution through ';
-    const h=bestHeight(r), t=r[k+'_xyz'];
-    const gap=r[k+'_minimum']?'<strong class="certified">Verified minimum</strong>':
-      (h?fmt(BigInt(b)+1n)+' – '+fmt(BigInt(h)-1n):'From '+fmt(BigInt(b)+1n));
-    return base+'<td class="through" title="'+esc(r[k+'_evidence'])+'">'+label+fmt(b)+'</td>'+
-      '<td class="num">'+(h?fmt(h):'Unknown')+'</td><td class="interval">'+gap+'</td>'+
-      '<td class="triple'+(t&&r.primitive_height!==h?' subdued':'')+'">'+
-      (t?'('+t.map(fmt).join(', ')+')':'—')+'</td></tr>';
-  }
-  function rowHtml(r){
-    if(view())return minimumRow(r);
-    let values;
-    if(r.status==='solved'){
-      values=r.xyz.map(v=>'<td class="num'+(r.gcd>1?' subdued':'')+'">'+fmt(v)+'</td>').join('');
-    }else{
-      const detail=r.status==='impossible'?'No integer solution at any height':r.bound?'No solution through '+fmt(r.bound)+' <span title="No solution with H at most this bound">(H ≤ '+fmt(r.bound)+')</span>':'No known solution; bound unavailable';
-      // Show bound once and define it explicitly in the heading/footer.
-      const display=r.status==='open'&&r.bound?'No solution through '+fmt(r.bound):detail;
-      values='<td colspan="3" class="'+(r.status==='impossible'?'impossible-copy':'no-solution')+'" title="'+esc(detail)+'">'+display+'</td>';
-    }
-    if(showDensity()){
-      values+=r.rho==null?'<td class="dash">—</td>':
-        '<td class="num" title="Conjectured solution density ρ(n) ≈ '+r.rho+'">'+r.rho.toFixed(6)+'</td>';
-    }
-    return '<tr id="n-'+r.n+'"'+(r.n===highlight?' class="highlight"':'')+'><td class="n"><a href="#n-'+r.n+'">'+fmt(r.n)+'</a></td><td>'+archive(r)+'</td>'+values+extraCells(r)+'</tr>';
-  }
-  function limits(value){
-    const t=value.trim().replace(/,/g,'').replace(/[–—]/g,'-');
-    if(!t)return [1,10000];
-    let m=t.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
-    if(!m)return null;
-    let a=Number(m[1]),b=m[2]?Number(m[2]):a;
-    return a<=b?[a,b]:[b,a];
-  }
-  const pane=$('table-pane'), slider=$('scroll-position');
-  function syncScroll(){
-    const max=Math.max(0,pane.scrollWidth-pane.clientWidth);
-    $('scroll-strip').hidden=!max;
-    slider.max=String(max);
-    slider.value=String(Math.round(pane.scrollLeft));
-    $('scroll-prev').disabled=pane.scrollLeft<=0;
-    $('scroll-next').disabled=pane.scrollLeft>=max-0.5;
-  }
-  slider.addEventListener('input',()=>{pane.scrollLeft=Number(slider.value);syncScroll();});
-  for(const [id,sign] of [['scroll-prev',-1],['scroll-next',1]]){
-    $(id).addEventListener('click',()=>{pane.scrollLeft+=sign*pane.clientWidth*.65;syncScroll();});
-  }
-  pane.addEventListener('scroll',syncScroll,{passive:true});
-  window.addEventListener('resize',syncScroll);
-  if(typeof ResizeObserver!=='undefined'){
-    const observer=new ResizeObserver(syncScroll);
-    observer.observe(pane);
-    observer.observe($('catalogue-table'));
-  }
-  $('rows').addEventListener('click',event=>{
-    const button=event.target.closest('.more-triples');
-    if(!button)return;
-    const list=$(button.getAttribute('aria-controls'));
-    list.hidden=!list.hidden;
-    button.setAttribute('aria-expanded',String(!list.hidden));
-    syncScroll();
+const $ = id => document.getElementById(id);
+const fmt = x => x == null ? '—' : x.toLocaleString('en-US');
+const fixed = x => x == null ? '—' : x.toFixed(5);
+const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+const abs = n => n<0n ? -n : n;
+const integers = [], solutions = [];
+const {data,credits} = catalogue;
+$('date').textContent = catalogue.date;
+for(let n=1;n<=10000;n++){
+  const [rho,a,ea,p,ep,active,lines] = data[n] || [null,null,null,null,null,false,[]];
+  const r={n,mod:n%9,rho:rho?Number(rho):null,a:a?BigInt(a):null,p:p?BigInt(p):null,ea,ep,active,
+           status:lines.length?'Solved':rho?'Open':'Impossible',count:lines.length};
+  r.items=lines.map(([X,Y,Z,g,b,codes])=>{
+    const x=BigInt(X),y=BigInt(Y),z=BigInt(Z),h=abs(x);
+    const t={n,x,y,z,g,b,h,codes,mod:n%9,minimum:h===r.a+1n,primitive:g===1&&h===r.p+1n,
+             distinct:h!==abs(y)&&abs(y)!==abs(z)};
+    solutions.push(t);
+    return t;
   });
-  function render(){
-    const search=limits($('search').value);
-    const k=view();
-    $('normal-head').hidden=!!k;
-    $('minimum-head').hidden=!k;
-    $('verification').hidden=!k;
-    const showTypes=status==='all'||status==='solved';
-    $('types').hidden=!showTypes||!!k;
-    const sortControl=$('sort');
-    if(!showTypes&&sortControl.value.startsWith('height'))sortControl.value='asc';
-    for(const option of sortControl.options){
-      if(option.value.startsWith('height'))option.hidden=option.disabled=!showTypes;
-    }
-    document.querySelectorAll('[data-kind]').forEach(t=>{
-      const active=kinds.has(t.dataset.kind);
-      t.classList.toggle('active',active);
-      t.setAttribute('aria-pressed',String(active));
-    });
-    matches=search?rows.filter(r=>(status==='all'||r.status===status)&&(k||r.status!=='solved'||kinds.has(r.gcd===1?'primitive':'nonprimitive'))&&selectedRanges.has(r.n<=1000?'1-1000':'1001-10000')&&r.n>=search[0]&&r.n<=search[1]):[];
-    if(k){
-      if(status==='all')matches=matches.filter(r=>r.status!=='impossible');
-      const choice=$('verified').value;
-      if(choice)matches=matches.filter(r=>r.status!=='impossible'&&
-        (choice==='done'?r[k+'_minimum']:choice==='missing'?!bestHeight(r):bestHeight(r)&&!r[k+'_minimum']));
-    }
-    $('density-heading').hidden=!showDensity();
-    const sort=$('sort').value;
-    if(sort==='desc')matches.reverse();
-    else if(sort.startsWith('rho-')){
-      const direction=sort==='rho-desc'?-1:1;
-      matches.sort((a,b)=>{
-        if(a.rho==null||b.rho==null)return Number(a.rho==null)-Number(b.rho==null)||a.n-b.n;
-        return direction*(a.rho-b.rho)||a.n-b.n;
-      });
-    }
-    else if(sort.startsWith('height')){
-      const order=sort.endsWith('desc')?-1:1;
-      matches.sort((a,b)=>{
-        const ha=bestHeight(a),hb=bestHeight(b);
-        if(!ha||!hb)return Number(!ha)-Number(!hb)||a.n-b.n;
-        const x=BigInt(ha),y=BigInt(hb);
-        return (x===y?0:x>y?1:-1)*order||a.n-b.n;
-      });
-    }
-    $('rows').innerHTML=matches.length?matches.map(rowHtml).join(''):'<tr><td class="empty" colspan="'+(k?5:showDensity()?9:8)+'">'+(!search?'Enter an integer or range, such as 1020 or 1001-2000.':!selectedRanges.size?'Select at least one number range.':'No matching integers. Try another range or filter.')+'</td></tr>';
-    syncScroll();
-    const count=fmt(matches.length);
-    const total=k&&status!=='impossible'?meta.admissible:meta.total;
-    $('results').textContent=matches.length?'Showing all '+count+' of '+fmt(total)+' integers'+(matches.length===total?'':' (filtered)'):'0 matching integers';
-    document.querySelectorAll('.tab').forEach(t=>{const active=t.dataset.status===status;t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
-    document.querySelectorAll('[data-range]').forEach(t=>{const active=selectedRanges.has(t.dataset.range);t.classList.toggle('active',active);t.setAttribute('aria-pressed',String(active));});
-  }
-  function refresh(){highlight=null;render();}
-  document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{status=t.dataset.status;
-    if(!showDensity()&&$('sort').value.startsWith('rho-'))$('sort').value='asc';
-    refresh()}));
-  $('view').addEventListener('change',()=>{
-    $('verified').value='';
-    if(view()){status='all';selectedRanges.add('1-1000');selectedRanges.add('1001-10000');}
-    refresh();
-  });
-  $('verified').addEventListener('change',refresh);
-  $('search').addEventListener('input',refresh);
-  document.querySelectorAll('[data-range]').forEach(t=>t.addEventListener('click',()=>{
-    const range=t.dataset.range;
-    if(selectedRanges.has(range))selectedRanges.delete(range);else selectedRanges.add(range);
-    refresh();
-  }));
-  document.querySelectorAll('[data-kind]').forEach(t=>t.addEventListener('click',()=>{
-    const kind=t.dataset.kind;
-    if(kinds.has(kind))kinds.delete(kind);else kinds.add(kind);
-    refresh();
-  }));
-  $('sort').addEventListener('change',()=>{
-    if($('sort').value.startsWith('rho-')&&!showDensity())status='open';
-    refresh();
-  });
-  // Keep the catalogue controls easy to reach even near the last row.
-  window.addEventListener('scroll',()=>{$('back-catalogue').hidden=window.scrollY<900;},{passive:true});
-  function jumpTo(n){
-    if(!Number.isInteger(n)||n<1||n>10000)return;
-    const idx=matches.findIndex(r=>r.n===n);
-    if(idx<0){$('verified').value='';status=rows[n-1].status==='impossible'?'impossible':'all';kinds.add('primitive');kinds.add('nonprimitive');selectedRanges.add('1-1000');selectedRanges.add('1001-10000');$('search').value='';$('sort').value='asc';render();}
-    if(highlight!==null){const old=$('n-'+highlight);if(old)old.classList.remove('highlight');}
-    highlight=n;
-    const row=$('n-'+n);if(row){row.classList.add('highlight');row.scrollIntoView({block:'center',behavior:'auto'});}
+  const first=r.items[0], prim=r.items.find(t=>t.g===1);
+  r.h=first?.h; r.ph=prim?.h; r.minimum=first?.minimum; r.primitive=prim?.primitive;
+  const scores=r.items.filter(t=>t.b!=null).map(t=>t.b);
+  r.b=scores.length?Math.min(...scores):null;
+  integers.push(r);
+}
+const targets=integers.filter(r=>r.a!=null), solved=targets.filter(r=>r.count);
+const high=targets.filter(r=>r.n>1000);
+$('totals').innerHTML=[[solved.length,'Represented'],[targets.length-solved.length,'Open'],
+  [10000-targets.length,'Impossible'],[solutions.length,'Distinct triples']].map(([v,k])=>
+  `<div><strong>${fmt(v)}</strong>${k}</div>`).join('');
+$('goals').innerHTML=[['Solution known','count'],['Minimum verified','minimum'],['Primitive known','ph'],['Primitive minimum verified','primitive']].map(([title,k])=>{
+  const v=high.filter(r=>r[k]).length;
+  return `<div>${title}<b>${fmt(v)} / ${fmt(high.length)}</b><progress value="${v}" max="${high.length}"></progress></div>`;
+}).join('');
+for(let i=0;i<9;i++) $('mod').add(new Option(i,i));
 
-  }
-  function hash(){const m=location.hash.match(/^#n-(\d+)$/);if(m)jumpTo(+m[1]);}
-  window.addEventListener('hashchange',hash);
-  document.addEventListener('click',e=>{const anchor=e.target.closest('a[href^="#n-"]');if(anchor&&anchor.hash===location.hash){e.preventDefault();jumpTo(+anchor.hash.slice(3));}});
-  render();hash();
-})();
+const intCols={n:'n',status:'Status',count:'Triples',h:'Best H',ph:'Primitive H',b:'Lowest B',a:'Excluded through',mod:'Mod 9',rho:'ρ'};
+const solCols={n:'n',x:'x',y:'y',z:'z',h:'Height',g:'GCD',b:'Boredom',labels:'Properties',sources:'Sources'};
+const size=40;
+let mode='int',sort='n',direction=1,page=0,rows=[],expanded=null;
+const link=n=>`<a href="#n-${n}">${fmt(n)}</a>`;
+const tag=(s,c='')=>`<span class="tag ${c}">${s}</span>`;
+const check=(h,ok)=>fmt(h)+(ok?' <b title="Minimum verified">✓</b>':'');
+function sources(t){
+  return t.codes.map(k=>{
+    const [label,url]=credits[k];
+    return url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`:esc(label);
+  }).join(' · ');
+}
+function solutionRow(t, nested=false){
+  const r=integers[t.n-1];
+  let labels=t.g===1?tag(t.primitive?'Minimum primitive':'Primitive','blue'):
+    'Nonprimitive · '+t.g+'³ × '+link(t.n/t.g**3);
+  if(t.minimum) labels+=' '+tag('Overall minimum');
+  else if(t.h===r.h) labels+=' '+tag('Smallest known','amber');
+  if(t.b!=null&&t.b===r.b&&r.count>1) labels+=' '+tag('Most balanced','violet');
+  if(t.n===3 && t.h>10n**20n) labels+=' '+tag('Booker–Sutherland','amber');
+  const src=t.codes.length>1?`<details><summary>${esc(credits[t.codes[0]][0])} +${t.codes.length-1}</summary>${sources(t)}</details>`:sources(t);
+  return `<tr class="${t.g>1?'muted':''}">${nested?'':'<td>'+link(t.n)+'</td>'}
+    <td>${fmt(t.x)}</td><td>${fmt(t.y)}</td><td>${fmt(t.z)}</td><td>${fmt(t.h)}</td>
+    <td>${t.g}</td><td title="${t.b??'Undefined'}">${fixed(t.b)}</td><td>${labels}</td><td>${src}</td></tr>`;
+}
+function proof(r,primitive){
+  const h=primitive?r.ph:r.h, b=primitive?r.p:r.a, evidence=primitive?r.ep:r.ea;
+  const title=primitive?'Primitive':'Overall';
+  const info=h===b+1n?'Minimum verified at '+fmt(h):'Remaining H from '+fmt(b+1n)+(h?' through '+fmt(h-1n):' upward');
+  return `<div><b>${title}</b> · ${info}<br>Excluded through ${fmt(b)} · ${esc(evidence)}</div>`;
+}
+function detail(r){
+  if(r.a==null) return 'Impossible because cubes modulo 9 are 0, 1 or −1.';
+  const proofText=`<div class="proof">${proof(r,false)}${proof(r,true)}</div>`;
+  const message=r.active?'<p>The equation is verified. V14 is still checking for smaller solutions.</p>':'';
+  return `<div class="detail"><a href="#n-${r.n}">n = ${fmt(r.n)} ↗</a> · ${r.count} recorded · ${r.items.filter(t=>t.g===1).length} primitive
+    ${message}${proofText}${r.count?`<div class="inner"><table><thead><tr>${Object.values(solCols).slice(1).map(s=>'<th>'+s+'</th>').join('')}</tr></thead>
+    <tbody>${r.items.map(t=>solutionRow(t,true)).join('')}</tbody></table></div>`:''}</div>`;
+}
+function integerRow(r){
+  const open=expanded===r.n;
+  return `<tr data-n="${r.n}"><td><button aria-expanded="${open}">${open?'−':'+'} &nbsp;${fmt(r.n)}</button></td>
+   <td>${tag(r.status,r.status)}${r.active?' '+tag('Pending','amber'):''}</td><td>${r.count}</td>
+   <td>${check(r.h,r.minimum)}</td><td>${check(r.ph,r.primitive)}</td><td>${fixed(r.b)}</td>
+   <td>${fmt(r.a)}</td><td class="${r.status==='Open'&&![3,6].includes(r.mod)?'rare':''}">${r.mod}</td>
+   <td>${r.rho?.toFixed(4)??'—'}</td></tr>`+(open?`<tr><td class="expanded" colspan="9">${detail(r)}</td></tr>`:'');
+}
+function compare(a,b){
+  const x=a[sort],y=b[sort];
+  if(x==null||y==null) return Number(x==null)-Number(y==null);
+  return direction*(x<y?-1:x>y?1:0)||a.n-b.n;
+}
+function draw(){
+  const columns=mode==='int'?intCols:solCols;
+  $('head').innerHTML='<tr>'+Object.entries(columns).map(([k,v])=>{
+    const selected=k===sort;
+    const label=['labels','sources'].includes(k)?v:`<button data-sort="${k}">${v} ${selected?(direction>0?'↑':'↓'):'↕'}</button>`;
+    return `<th aria-sort="${selected?(direction>0?'ascending':'descending'):'none'}">${label}</th>`;
+  }).join('')+'</tr>';
+  const items=rows.slice(page*size,(page+1)*size);
+  $('body').innerHTML=items.map(r=>mode==='int'?integerRow(r):solutionRow(r)).join('')||
+    '<tr><td colspan="9">No matches. Try resetting the filters.</td></tr>';
+  $('count').textContent=fmt(rows.length)+(mode==='int'?' integers':' solutions');
+  $('page').textContent=(page+1)+' / '+fmt(Math.max(1,Math.ceil(rows.length/size)));
+  $('prev').disabled=!page;
+  $('next').disabled=(page+1)*size>=rows.length;
+}
+function refresh(){
+  const f=Object.fromEntries([...$('filters').querySelectorAll('input,select')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value.trim().replaceAll(',','')]));
+  const valid=['lo','hi','find','minH','maxH'].every(k=>/^\d*$/.test(f[k])) &&
+    ['minB','maxB'].every(k=>!f[k]||Number.isFinite(Number(f[k])));
+  const low=valid&&f.minH?BigInt(f.minH):0n, top=valid&&f.maxH?BigInt(f.maxH):null;
+  rows=(mode==='int'?integers:solutions).filter(r=>{
+    if(!valid||f.find&&r.n!==+f.find||f.lo&&r.n<+f.lo||f.hi&&r.n>+f.hi||
+       f.mod&&r.mod!==+f.mod||f.range==='low'&&r.n>1000||f.range==='high'&&r.n<=1000)return false;
+    const parent=integers[r.n-1];
+    if(f.proof==='Overall verified'&&!r.minimum||f.proof==='Primitive verified'&&!r.primitive||
+       f.proof==='Overall pending'&&(!r.h||parent.minimum||r.h!==parent.h)||
+       f.proof==='Primitive pending'&&(!parent.ph||parent.primitive||mode==='sol'&&(r.g!==1||r.h!==parent.ph)))return false;
+    if(mode==='int'){
+      if(f.status==='Multiple')return r.count>1;
+      if(f.status==='No primitive known')return !!r.count&&!r.ph;
+      if(f.status==='Discovery pending')return r.active;
+      return !f.status||r.status===f.status;
+    }
+    if(f.kind&&(f.kind==='Primitive')!==(r.g===1)||r.h<low||top!=null&&r.h>top||
+       f.unique&&!r.distinct||(f.finite||f.minB||f.maxB)&&r.b==null||
+       f.minB&&r.b<+f.minB||f.maxB&&r.b>+f.maxB)return false;
+    return !f.source||r.codes.some(k=>f.source==='Published or public'?credits[k][1]:credits[k][0].startsWith(f.source));
+  }).sort(compare);
+  page=0;
+  expanded=mode==='int'&&f.find&&rows.length===1?rows[0].n:null;
+  $('sheet').scrollTo(0,0);
+  draw();
+}
+function switchTo(next,clear=false){
+  const keep=clear?'':$('find').value;
+  $('filters').reset();
+  $('find').value=keep;
+  mode=next;sort='n';direction=1;
+  $('filters').className=mode;
+  $('integers').setAttribute('aria-pressed',mode==='int');
+  $('solutions').setAttribute('aria-pressed',mode==='sol');
+  $('legend').textContent=mode==='int'?'Select a row to compare triples and search intervals. ✓ means a verified minimum. Best H is the smallest known height. Exclusions apply to all triples.':'Select n for its full record. H is the largest magnitude. Lower boredom means more balanced coordinates. A dash indicates a zero coordinate.';
+  refresh();
+}
+function extra(show){
+  $('extra').hidden=!show;
+  $('more').textContent=show?'Fewer filters −':'More filters +';
+  $('more').setAttribute('aria-expanded',show);
+}
+function clearLink(){
+  if(location.hash.startsWith('#n-')) history.replaceState(null,'','#catalogue');
+}
+$('filters').onsubmit=e=>e.preventDefault();
+$('filters').oninput=()=>{clearLink();refresh()};
+$('filters').querySelector('[type=reset]').onclick=e=>{e.preventDefault();clearLink();extra(false);switchTo(mode,true)};
+$('more').onclick=()=>extra($('extra').hidden);
+$('integers').onclick=()=>switchTo('int');
+$('solutions').onclick=()=>switchTo('sol');
+$('body').onclick=e=>{
+  const tr=e.target.closest('tr[data-n]');
+  if(!tr)return;
+  const n=+tr.dataset.n;
+  expanded=expanded===n?null:n;
+  draw();
+  const button=$('body').querySelector('[data-n="'+n+'"] button');
+  button.focus({preventScroll:true});
+  if(expanded)button.scrollIntoView({block:'nearest'});
+};
+$('head').onclick=e=>{
+  const k=e.target.dataset.sort;
+  if(!k)return;
+  direction=k===sort?-direction:1;sort=k;refresh();
+};
+function turn(step){page+=step;expanded=null;draw();$('sheet').scrollTop=0;$('count').scrollIntoView({block:'nearest'})}
+$('prev').onclick=()=>turn(-1);
+$('next').onclick=()=>turn(1);
+function jump(){
+  const n=Number(location.hash.match(/^#n-(\d+)$/)?.[1]);
+  if(!integers[n-1])return;
+  switchTo('int',true);
+  $('find').value=String(n);refresh();
+  $('catalogue').scrollIntoView();
+}
+window.addEventListener('hashchange',jump);
+document.addEventListener('click',e=>{
+  const a=e.target.closest('a');
+  if(a&&a.hash===location.hash&&a.hash.startsWith('#n-'))jump();
+});
+const rankings=[
+  ['Most recorded triples','int','count',-1,{status:'Multiple'}],
+  ['Largest verified minima','int','h',-1,{proof:'Overall verified'}],
+  ['Deepest open searches','int','a',-1,{status:'Open'}],
+  ['Most balanced · H ≥ 1,000,000','sol','b',1,{minH:'1000000',finite:true}],
+  ['Highest boredom','sol','b',-1,{finite:true}],
+  ['Largest primitive triples','sol','h',-1,{kind:'Primitive'}]
+];
+for(const [title,view,k,d,filters] of rankings){
+  const button=document.createElement('button');
+  button.textContent=title+' ↗';
+  button.onclick=()=>{
+    clearLink();switchTo(view,true);extra(!!filters.finite);
+    for(const [id,value] of Object.entries(filters))$(id)[value===true?'checked':'value']=value;
+    sort=k;direction=d;refresh();$('catalogue').scrollIntoView();
+  };
+  $('ranks').append(button);
+}
+switchTo('int');jump();

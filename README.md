@@ -14,20 +14,20 @@ The project asks three questions about each integer. Does it have a representati
 
 ## Progress
 
-**V14.1 · 28 December 2026** · [6,875 of 7,000 admissible integers represented](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) **(98.21%)**
+**V14.2 · 30 December 2026** · [6,876 of 7,000 admissible integers represented](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) **(98.23%)**
 
 Every integer cube is congruent to 0, 1 or −1 modulo 9. A sum of three cubes therefore cannot be congruent to 4 or 5. This rules out 2,000 of the 9,000 integers in the search range.
 
 | Project milestone | Integers |
 |---|---:|
 | Admissible | 7,000 |
-| At least one verified representation | 6,875 |
-| At least one primitive representation | 6,809 |
-| Minimum height verified | 6,276 |
-| Minimum primitive height verified | 6,180 |
-| No representation in the project data | 125 |
+| At least one verified representation | 6,876 |
+| At least one primitive representation | 6,853 |
+| Minimum height verified | 6,813 |
+| Minimum primitive height verified | 6,698 |
+| No representation in the project data | 124 |
 
-These figures come from the 18:57 backup. The categories overlap. The project stores 7,586 distinct triples in this range, counting permutations once. The catalogue may contain later results.
+These figures come from the supplied December 30 checkpoint. The categories overlap. The project stores 7,865 distinct triples in this range, counting permutations once. The catalogue may contain later results.
 
 One example from this snapshot is a primitive representation of 6,540.
 
@@ -43,13 +43,13 @@ The **height** of a triple is $H=\max(|x|,|y|,|z|)$. A triple is **primitive** i
 
 | Mode | Goal | Targets in snapshot | When the queue empties |
 |---|---|---:|---|
-| `1` | Find a smaller representation or certify the best known overall height | 599 | Switch to mode 3 |
-| `2` | Find a primitive triple where only nonprimitive triples are known | 66 | Switch to mode 3 |
-| `3` | Find the first representation for an unresolved target | 125 | Stop |
+| `1` | Find a smaller representation or certify the best known overall height | 63 | Switch to mode 3 |
+| `2` | Find a primitive triple where only nonprimitive triples are known | 23 | Switch to mode 3 |
+| `3` | Find the first representation for an unresolved target | 124 | Stop |
 
-Modes 1 and 2 share 21 targets in this snapshot. A nonprimitive triple can be the overall minimum. Mode 2 continues to seek a primitive triple in that case and stops searching that target once it finds one. It does not require the primitive triple to be minimal.
+Modes 1 and 2 share two targets in this snapshot. A nonprimitive triple can be the overall minimum. Mode 2 continues to seek a primitive triple in that case and stops searching that target once it finds one. It does not require the primitive triple to be minimal.
 
-New mode 3 stages withhold a discovery until the overall minimum is certified. The [inherited V13 stages](#inherited-v13-stages) are the exception. A discovery from one of those stages can create new work for mode 1. Run mode 1 or 2 again to pick up newly eligible targets.
+Mode 3 searches exactly those targets with no verified triple. After the first successful segment or calibration it records the discovery and leaves any unfinished stage available for mode 1 or 2. Mode 1 checks overall minimality. Mode 2 looks for a missing primitive representation. Spare workers can run mode 3 while mode 1 or 2 is active. After switching fully to mode 3, start mode 1 or 2 again to pick up newly eligible targets.
 
 ## Quick start
 
@@ -107,7 +107,7 @@ For a remote session, start `tmux new -s cubes` before launching the search. Det
 | `STAGE` | Completed rectangle and inclusive exclusions for overall and primitive solutions |
 | `CERTIFIED MINIMUM` | The reported height is minimal. The run may have improved the previous best or confirmed it. |
 | `PRIMITIVE` | A primitive representation was found in mode 2 |
-| `V13 DISCOVERY` | An inherited stage found a representation whose minimum remains unverified |
+| `DISCOVERY` | The search found a representation whose minimum remains unverified |
 | `SAVED` | The checkpoint and CSV export have been written |
 
 To check queue sizes while the search runs, use `python3 manage.py status`. After an orderly stop, inspect all recorded triples for a particular integer with
@@ -116,7 +116,7 @@ To check queue sizes while the search runs, use `python3 manage.py status`. Afte
 grep '^6540,' data/all_solutions.csv
 ```
 
-The CSV includes height, primitive status, both minimum flags and a provisional flag. Provisional candidates are retained while mode 3 checks smaller heights. To identify improvements, compare the lowest height per integer with an earlier export. Import coordinate columns as text in spreadsheets to preserve every digit.
+The CSV includes height, primitive status, both minimum flags and a provisional flag. The provisional column is 1 while the overall minimum for that integer remains unverified. Every exported equation has been checked. To identify improvements, compare the lowest height per integer with an earlier export. Import coordinate columns as text in spreadsheets to preserve every digit.
 
 ## Backups and migration
 
@@ -184,9 +184,9 @@ The engine chooses integer bounds using the exact coverage inequality. It record
 
 ### Inherited V13 stages
 
-Mode 3 gives unfinished V13 stages the first worker slots, ordered by discovery score. In the December 28 snapshot, 31 of 32 inherited stages already used an extended search region with $|z| \le \max(Z,195d)$. For 7,499, V14.1 separately searches the missing extension for previously completed prime classes before advancing the original cursors.
+Mode 3 gives unfinished V13 stages the first worker slots, ordered by discovery score. In the December 28 snapshot, 31 of 32 inherited stages already used an extended search region with $|z| \le \max(Z,195d)$. The primitive triple for 7,499 moves that target into mode 1. The outstanding extension and the original cursors are retained for resumption.
 
-These stages finish under the inherited rules. A valid discovery can be reported before its minimum is known. Subsequent fresh stages use the V14 minimum-verification rules.
+Once an inherited stage completes, subsequent stages use V14 geometry.
 
 ## Catalogue and website
 
@@ -204,12 +204,10 @@ Publish the generated `docs/` directory, including `.nojekyll`. The catalogue of
 After compiling the search engine, run
 
 ```bash
-python3 test_priority.py
-python3 tests.py
-python3 integration.py
+python3 test_discovery.py
 ```
 
-The tests cover scheduling, inherited cone searches, comparison with independent enumeration through height 100 for noncube targets, mode transitions, checkpoint restoration and corruption detection.
+These regression tests cover old discovery flags, native first hits, subsequent certification, calibration, spare workers and extension cursors. They use temporary data.
 
 - An unresolved entry means the project has no verified triple for that integer. It may have a solution outside the searched region or in another source.
 - Minimum certificates depend on the accuracy of the imported search records. The test suite does not independently replay historical searches.

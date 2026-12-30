@@ -7,6 +7,13 @@ import gzip
 FILE='campaign.v14'
 def H(t):return max(map(abs,t))
 def canon(t):return sorted(t,key=lambda x:(-abs(x),-x))
+def sync_first(r):
+    # Older V14 snapshots kept first=True until a stage or proof finished.
+    # This field is for compatibility. Eligibility always uses the witnesses.
+    r['first']=not r['hits']
+    if r.get('legacy') and r['hits']:
+        r['legacy_hit']=True
+
 def store(r,n,t):
     verified(n,t)
     t=canon(t)
@@ -14,9 +21,10 @@ def store(r,n,t):
     if t not in r['hits']:
         r['hits'].append(t)
         r['hits'].sort(key=lambda t:(H(t),t))
+    sync_first(r)
 
 def record(a=0,p=0):
-    return dict(a=a,p=p,hits=[],done=[0,0],goal=None,jobs=[],stages=0,first=False)
+    return dict(a=a,p=p,hits=[],done=[0,0],goal=None,jobs=[],stages=0,first=True)
 
 def complete(n,r):
     # All results from this rectangle are now in hits, including overshoots.
@@ -24,7 +32,7 @@ def complete(n,r):
     for k in ('a','p'):
         t=best(r,k)
         r[k]=max(r[k],min(b,H(t)-1) if t else b)
-    if certified(r):r['first']=False
+    sync_first(r)
 
 def best(r,k='a'):
     return next((t for t in r['hits'] if k=='a' or math.gcd(*t)==1),None)
@@ -33,8 +41,8 @@ def certified(r,k='a'):
     return t is not None and H(t)==r[k]+1
 
 def eligible(r,m):
-    if m==3:return r['first']
-    if r['first']:return False
+    if m==3:return not r['hits']
+    if not r['hits']:return False
     if m==1:return not certified(r)
     return best(r,'p') is None
 
@@ -66,7 +74,10 @@ def parse(raw):
         for t in r['hits']:
             verified(int(k),t)
             require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),'Contradiction '+k)
-        require(r['first'] or bool(r['hits']),'Missing solution '+k)
+        require(type(r['first']) is bool and (r['first'] or bool(r['hits'])),'Missing solution '+k)
+        # best() assumes ascending height. Normalize equal permutations too.
+        r['hits']=[list(t) for t in sorted({tuple(canon(t)) for t in r['hits']},key=lambda t:(H(t),t))]
+        sync_first(r)
     return s
 
 def read(folder):
@@ -108,7 +119,7 @@ def export(folder,s):
         r=s['records'][str(n)]
         for t in r['hits']:
             p=math.gcd(*t)==1
-            w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(r['first'])])
+            w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(not certified(r))])
     atomic(folder/'all_solutions.csv',buf.getvalue().encode())
 
 def upgrade(s,raw):
