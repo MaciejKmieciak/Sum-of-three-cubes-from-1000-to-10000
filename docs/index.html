@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sums of three cubes · Maciej Kmieciak</title>
 <meta name="description" content="Explore verified integer triples, search bounds and minimum heights for the sum of three cubes from 1 to 10,000.">
-<link rel="stylesheet" href="style.css?5a7d14d5dd37e5f1">
-<script defer src="data.js?a36cb68295392104"></script><script defer src="app.js?dea70465d5935496"></script>
+<link rel="stylesheet" href="style.css?982adbe102845d4f">
+<script defer src="data.js?0bf2a0e1c27c4b10"></script><script defer src="app.js?19c2c5fde6ecacd9"></script>
 </head><body>
 <header><div class="wrap bar">
 <a class="brand" href="#"><span>∑</span> Three Cubes</a>
@@ -26,6 +26,9 @@
 <path d="M7 105h274M94 61h17m-8.5 -8.5v17m90 -8.5h17m-8.5 -8.5v17" stroke="#ad582d" stroke-width="2"/></svg>
 <i>x³ + y³ + z³ = n</i></div></section>
 <div id="totals"></div>
+<p class="muted">Each distinct retained triple counts once. Primitive solutions have
+gcd(|x|, |y|, |z|) = 1. Imprimitive solutions are multiples of primitive triples
+for smaller integers, scaled by a common factor greater than 1.</p>
 <p class="muted">Totals and rankings exclude the 11 perfect cubes from 1,001 to 10,000. Select “11 perfect cubes” or enter an exact n to view their verified minima. Only triples attaining the overall or primitive minimum are retained for these cubes.</p>
 <details id="progress"><summary>Search progress &nbsp; · &nbsp; 1,001–10,000</summary><div id="goals"></div>
 <p>These figures cover 6,989 targets and include external results. The search program tracks its own queue independently.</p></details>
@@ -72,6 +75,6 @@
 <section id="downloads"><small>CSV downloads</small><h2>Take the data</h2>
 <p>Import coordinates and heights as text to preserve every digit.</p>
 <p>Downloads include the 11 perfect cubes. The solutions and bounds files mark them with minima_only = 1.</p>
-<div class="flex"><a href="solutions.csv?34fc6dd84f55ddae" download>↓ Solutions with sources</a><a href="coverage.csv?178b017eda9707dd" download>↓ Bounds &amp; minima</a><a href="triples.csv?9bc2188e828d618c" download>↓ Compact triples</a></div></section>
+<div class="flex"><a href="solutions.csv?93e8294411b3bf39" download>↓ Solutions with sources</a><a href="coverage.csv?178b017eda9707dd" download>↓ Bounds &amp; minima</a><a href="triples.csv?9bc2188e828d618c" download>↓ Compact triples</a></div></section>
 </main><footer class="wrap bar"><span>Maciej Kmieciak · Sums of three cubes</span><a href="#">Back to top ↑</a></footer>
 </body></html>

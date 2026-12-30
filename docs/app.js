@@ -29,7 +29,9 @@ const ordinary=r=>!cubes.has(r.n);
 const targets=integers.filter(r=>r.a!=null&&ordinary(r)), solved=targets.filter(r=>r.count);
 const high=targets.filter(r=>r.n>1000);
 $('totals').innerHTML=[[solved.length,'Represented'],[targets.length-solved.length,'Open'],
-  [integers.length-cubes.size-targets.length,'Impossible'],[targets.reduce((sum,r)=>sum+r.count,0),'Distinct triples']].map(([v,k])=>
+  [integers.length-cubes.size-targets.length,'Impossible'],[targets.reduce((sum,r)=>sum+r.count,0),'Total solutions'],
+  [solutions.filter(t=>ordinary(t)&&t.g===1).length,'Primitive solutions'],
+  [solutions.filter(t=>ordinary(t)&&t.g>1).length,'Imprimitive solutions']].map(([v,k])=>
   `<div><strong>${fmt(v)}</strong>${k}</div>`).join('');
 $('goals').innerHTML=[['Solution known','count'],['Minimum verified','minimum'],['Primitive known','ph'],['Primitive minimum verified','primitive']].map(([title,k])=>{
   const v=high.filter(r=>r[k]).length;

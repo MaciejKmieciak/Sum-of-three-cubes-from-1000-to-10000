@@ -109,3 +109,16 @@ td details summary{white-space:nowrap}
 
 #filters [hidden],#proofHelp[hidden]{display:none!important}
 #proofHelp{font-size:13px;margin:12px 20px 0}
+
+#totals{grid-template-columns:repeat(6,1fr)}
+#totals div{padding:0 12px;text-align:center}
+@media(max-width:1160px){
+  #totals{grid-template-columns:repeat(3,1fr);row-gap:16px}
+  #totals div:nth-child(3){border-left:1px solid #ffffff36}
+  #totals div:nth-child(4){border:0}
+}
+@media(max-width:620px){
+  #totals{grid-template-columns:repeat(2,1fr)}
+  #totals div:nth-child(odd){border:0}
+  #totals div:nth-child(4){border-left:1px solid #ffffff36}
+}
