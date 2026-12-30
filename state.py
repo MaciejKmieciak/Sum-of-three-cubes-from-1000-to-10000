@@ -1,9 +1,7 @@
 """Atomic authoritative checkpoint and coverage geometry. Closed intervals throughout."""
-import csv,fcntl,hashlib,io,json,math,os,tempfile,zipfile
+import fcntl,hashlib,json,math,os
 from contextlib import contextmanager
-from fractions import Fraction
-from pathlib import Path
-from kernel import LIMIT,ROOT,cube_root,engine,family
+from kernel import LIMIT,ROOT,cube_root
 DEFAULT=ROOT/'data'
 TARGETS={n for n in range(1001,10001) if n%9 not in (4,5)}
 def require(x,message):
@@ -22,33 +20,6 @@ def height(d,z,n):
         else:hi=m-1
     return lo
 
-def bounds(path):
-    return parse_bounds(Path(path).read_bytes())
-def parse_bounds(raw):
-    c=json.loads(raw)
-    require(set(c)=={'9847','pair','classic'},'Need all three bound profiles')
-    for key,v in c.items():
-        require(set(v)-{'cone'}=={'min_d','min_z','max_d','max_z','ratio'},'Unexpected bounds fields')
-        require(valid(v.get('cone',0)),'Expected a nonnegative integer cone')
-        for k in ('d','z'):
-            l,h=v['min_'+k],v['max_'+k]
-            require(valid(l,int(k=='d')) and (h is None or valid(h,l)),f'Invalid bounds for {key}')
-        require(Fraction(str(v['ratio']))>0,'Expected positive ratio')
-    return c
-
-def next_goal(rec,profile):
-    if rec['goal']:return rec['goal']
-    d,z=rec['done']
-    r=Fraction(str(profile['ratio']))
-    D=max(2*d,profile['min_d'])
-    if profile['max_d'] is not None:D=min(D,profile['max_d'])
-    Z=max(profile['min_z'],z,(D*r.numerator+r.denominator-1)//r.denominator)
-    if profile['max_z'] is not None:Z=min(Z,profile['max_z'])
-    require(D>=d and Z>=z,'Configured ceiling below completed coverage')
-    if [D,Z]==[d,z]:return None
-    require(valid(D,1) and valid(Z),'Reached native arithmetic limit. Set explicit ceilings.')
-    return [D,Z]
-
 def job(a,b,l,h,p):
     return dict(a=a,b=b,l=l,h=h,p=p,z=l)
 def next_job(r):
@@ -65,17 +36,6 @@ def seal(r):
     if r.get('cone') or r.get('goal_cone'):
         r['extension_stamp']=extension_stamp(r)
     else:r.pop('extension_stamp',None)
-
-def stage_cone(r,goal,profile):
-    if r['goal']:return r.get('goal_cone',0)
-    D,Z=goal
-    c=profile.get('cone',0)
-    # A fixed Z ceiling or a one-axis expansion must never create a
-    # missing old-modulus box. Fall back to the full rectangular search.
-    if Z<=r['done'][1] or c*D<=Z:return 0
-    require(valid(c*D) and (profile['max_z'] is None or c*D<=profile['max_z']),
-            'Cone exceeds the native limit or max_z. Reduce the cone setting.')
-    return c
 
 def open_stage(r,goal,cone=0):
     d,z=r['done'];D,Z=goal
@@ -161,84 +121,3 @@ def lock(folder):
     with (folder/'.search.lock').open('a') as f:
         fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
         yield
-def table(rows):
-    f=io.StringIO()
-    csv.writer(f).writerows(rows)
-    return f.getvalue().encode()
-def exports(s,config=None):
-    from scheduler import forecasts
-    ns=forecasts(s,config or bounds(ROOT/'bounds.json'))
-    yield 'solutions.csv',table([['n','x','y','z']]+[[int(n),*t] for n,t in sorted(s['solutions'].items(),key=lambda x:int(x[0]))])
-    yield 'unresolved.txt',''.join(f'{n}\n' for n in sorted(ns)).encode()
-    rows=[['priority','n','mod9','rho_est','profile','engine','completed_D','completed_Z','complete_height','active_D','active_Z','remaining_boxes','next_p','next_abs_z','rho_eff','probability','cpu_hours','per_hour','model','stage_cpu_s','completed_samples','completed_cone','active_cone']]
-    for i,n in enumerate(ns,1):
-        r=s['pending'][str(n)];d,z=r['done'];jobs=r['jobs'];j=next_job(r) if jobs else {}
-        rows.append([i,n,n%9,r['rho'],family(n),engine(n),d,z,height(d,z,n),*(r['goal'] or ['','']),len(jobs),j.get('p',''),j.get('z',''),*ns[n].values(),r.get('clock',{}).get('seconds',0),r.get('samples',0),r.get('cone',0),r.get('goal_cone',0)])
-    yield 'priority.csv',table(rows)
-    yield 'provenance.json',json.dumps(s['sources'],indent=2).encode()
-def guard_progress(old,new):
-    """Refuse to replace a newer checkpoint with stale worker or parent state."""
-    for key,t in old['solutions'].items():
-        require(new['solutions'].get(key)==t,f'Lost or replaced verified solution {key}')
-    for key,r in old['pending'].items():
-        v=new['pending'].get(key)
-        if v is None:continue  # validate(new) checked the corresponding solution
-        if r['done']!=v['done']:
-            require(r['goal']==v['done'] and v['stages']==r['stages']+1 and
-                    v['goal'] is None and r.get('goal_cone',0)==v.get('cone',0),
-                    f'Unexpected completion for {key}')
-            continue
-        require(r['stages']==v['stages'] and r.get('cone',0)==v.get('cone',0),
-                f'Changed completed coverage for {key}')
-        if not r['goal']:continue
-        require(r['goal']==v['goal'] and r.get('goal_cone',0)==v.get('goal_cone',0),
-                f'Changed active domain for {key}')
-        prior={j['a']:(j['p'],j['z']) for j in r['jobs']}
-        for j in v['jobs']:
-            require(j['a'] in prior and prior[j['a']]<=(j['p'],j['z']),
-                    f'Cursor regression for {key}')
-
-def save(folder,s,report=True,config=None):
-    validate(s)
-    path=folder/'state.v4'
-    blob=encode(s)
-    if path.exists():
-        previous=path.read_bytes()
-        if previous!=blob:
-            guard_progress(decode(previous),s)
-            # Finish writing an independent previous generation first.
-            atomic(folder/'state.previous',previous)
-            atomic(path,blob)
-    else:atomic(path,blob)
-    if report:
-        for name,raw in exports(s,config):atomic(folder/name,raw)
-def initialize(folder,s,config=None,*,raw=None,settings=None):
-    validate(s)
-    require(not folder.exists(),'Use a new directory. Existing data will not be overwritten.')
-    folder.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
-        path=Path(tmp)/'new';path.mkdir()
-        if raw is not None:
-            require(decode(raw)==s,'Restore source changed')
-            atomic(path/'state.v4',raw)
-            for name,blob in exports(s,config):atomic(path/name,blob)
-        else:save(path,s,config=config)
-        if settings is not None:atomic(path/'restored_bounds.json',settings)
-        os.rename(path,folder);syncdir(folder.parent)
-def backup(folder,output,settings,previous=False):
-    # One immutable file read, even while the parent is replacing it.
-    raw=(folder/('state.previous' if previous else 'state.v4')).read_bytes()
-    s=decode(raw)
-    cfg=settings.read_bytes()
-    config=parse_bounds(cfg)
-    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
-        path=Path(tmp)/'snapshot.zip'
-        with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
-            z.writestr('data/state.v4',raw)
-            for name,b in exports(s,config):z.writestr('data/'+name,b)
-            z.writestr('bounds.json',cfg)
-        with zipfile.ZipFile(path) as z:
-            require(z.testzip() is None and decode(z.read('data/state.v4'))==s,'Backup verification failed')
-        with path.open('rb') as f:os.fsync(f.fileno())
-        os.link(path,output);syncdir(output.parent)
-    print('Verified',output.resolve())

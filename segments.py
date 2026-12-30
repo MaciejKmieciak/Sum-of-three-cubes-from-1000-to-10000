@@ -68,10 +68,15 @@ def commit(r,seg):
         if advance(j,seg.end,seg.cursor_top):
             r['jobs'].pop(i)
     if not r['jobs']:
-        r['done']=r['goal']
-        r['goal']=None
-        r['stages']+=1
-        cone=r.pop('goal_cone',0)
-        if cone:r['cone']=cone
-        else:r.pop('cone',None)
+        finish_stage(r)
+    else:seal(r)
+
+def finish_stage(r):
+    r['jobs']=[]
+    r['done']=r['goal']
+    r['goal']=None
+    r['stages']+=1
+    cone=r.pop('goal_cone',0)
+    if cone:r['cone']=cone
+    else:r.pop('cone',None)
     seal(r)

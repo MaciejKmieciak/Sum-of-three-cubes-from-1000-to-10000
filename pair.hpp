@@ -8,16 +8,19 @@ template<int Stride,int P,int Q=P> struct PairWords {
    bool pair[Q]{},ok[P]{};
    for(int x=0;x<P;++x)pair[(cb(x)+cb(s-x))%Q]=true;
    for(int z=0;z<P;++z)ok[z]=pair[(n%Q+Q-cb(z))%Q];
-   for(int neg=0;neg<2;++neg){
-    int d=neg?s:(P-s)%P;
-    for(int u=0;u<P;++u){
-     int z=neg?(P-u)%P:u;
-     U v=0;
-     for(int i=0;i<64;i++){
-      if(ok[z])v|=U(1)<<i;
-      z=(z+Stride*(P-s))%P;
+   // Both signs use the same progression in signed z. Fill each
+   // cycle backwards, reusing 63 bits from the following position.
+   int step=Stride*s%P,cycles=std::gcd(step,P);
+   for(int start=0;start<cycles;++start){
+    int z=start;
+    U word=0;
+    for(int i=0;i<64+P/cycles;++i){
+     word=(word<<1)|U(ok[z]);
+     if(i>=64){
+      bits[0][(P-s)%P][z]=word;
+      bits[1][s][(P-z)%P]=word;
      }
-     bits[neg][d][u]=v;
+     z+=step;if(z>=P)z-=P;
     }
    }
   }

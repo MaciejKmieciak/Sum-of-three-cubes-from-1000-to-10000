@@ -1,10 +1,10 @@
-"""V13 scheduling only. No forecast alters the search domain."""
+"""CPU estimates and queue priorities. No forecast alters the search domain."""
 import math
 import time
 from functools import lru_cache
 from statistics import median
 from kernel import Kernel, engine, family
-from state import height, next_goal
+from state import height
 
 @lru_cache(None)
 def smooth_table(step=256):
@@ -157,3 +157,52 @@ def ranking(s,mode,targets):
         score=prob/hours
         ranked.append((not r.get('legacy',False),-score,n,prob,hours))
     return sorted(ranked)
+
+def time_percent(r):
+    """Estimate CPU share of the full stage, including work before a restart."""
+    if not r['goal']:
+        return 0.
+    d,z=r['done']
+    D,Z=r['goal']
+    # Large primes have a nearly linear sieve cost. Cofactor work follows
+    # smooth-number mass. Small d also produces long z progressions,
+    # particularly in a fresh rectangle. Interpolate within a partial slice.
+    def share(j):
+        partial=(j['z']-j['l'])/(j['h']-j['l']+1)
+        p=j['p']-1+partial
+        tail=.55 if j['a']==1 and not d else .14 if j['a']==1 else 0.
+        return (.22*p/j['b'] + tail*math.log1p(p)/math.log1p(j['b'])
+                + (.78-tail)*covered(j,smooth_table()))
+    # Weight the two strips separately using the target's measured costs.
+    a,b=r.get('probe',(.01,.01))
+    weights={d+1:a*(D-d)} if D>d else {}
+    if d and Z>z:weights[1]=b*(Z-z)/10
+    total=sum(weights.values())
+    left=sum(weights[j['a']]*(1-share(j)) for j in r['jobs'])
+    if r.get('goal_cone'):
+        # Extension work above Z follows d. Backfill has its own cursor.
+        for start,end,p,last in r.get('extra',[]):
+            box=dict(a=start,b=end,l=0,z=0,h=0,p=p)
+            left+=a*(end-start+1)*max(0,share(dict(box,p=last+1))-share(box))
+        total+=a*max(0,D-Z//r['goal_cone'])
+        left+=sum(a*max(0,j['b']-max(j['a']-1,Z//r['goal_cone']))*
+                  (1-share(j)) for j in r['jobs'])
+    fraction=max(0.,min(1.,1-left/max(total,1e-12)))
+    clock=r.get('clock',{})
+    baseline=clock.get('baseline',0)*r.get('rate',1.)
+    elapsed=clock.get('seconds',0)
+    if baseline>0 and elapsed>0:
+        # A clock may start partway through an imported stage.
+        timed=1-clock['fraction']*baseline*(1-fraction)/(
+            elapsed*clock['fraction']+baseline*(1-fraction))
+        fraction=.7*fraction+.3*timed
+    return min(99.99,100*fraction)
+
+def catalogue_key(n,r):
+    # Finish a common height frontier before advancing to deeper stages.
+    # Within a frontier, favour resumptions, then projected yield / CPU.
+    from campaign import goal,milestone
+    g=goal(n,r,4)
+    low=height(*r['done'],n)
+    cost=estimate(r,g)*r.get('rate',1.)
+    return (milestone(low),not bool(r['jobs']),-r.get('rho',.1)/max(cost,1e-12),low,n)

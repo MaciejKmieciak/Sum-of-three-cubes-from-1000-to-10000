@@ -1,10 +1,13 @@
-"""Resumable V14 campaign. Each worker owns a target until its slice ends."""
+"""Resumable V16 campaign. Each worker owns a target until its slice ends."""
 import argparse,time,signal,multiprocessing as mp
-from scheduler import ranking,probe,start_clock,learn
+import heapq
+from events import remember,summary,totals
+from kernel import engine
+from scheduler import ranking,probe,start_clock,learn,catalogue_key,time_percent,estimate
 from concurrent.futures import ProcessPoolExecutor,wait,FIRST_COMPLETED
 from campaign import *
 from state import lock
-from segments import plan,commit
+from segments import plan,commit,finish_stage
 from kernel import Kernel,FLAG
 
 def init(flag):
@@ -20,12 +23,23 @@ def calibrate(n):
 def work(n,r,m):
     require(eligible(r,m),f'Ineligible assignment: {n} mode {m}')
     end_time=time.monotonic()+1
-    if not r['goal']:
+    fresh=not r['goal']
+    if fresh:
         target=goal(n,r,m)
         require(target!=r['done'],f'Native range exhausted for {n}')
         open_stage(r,target)
     if 'clock' not in r:start_clock(r)
     cpu=time.process_time()
+    if m==4 and fresh and r["goal"][0]<=262144:
+        # One native call for a small untouched stage, including both strips.
+        D,Z=r["goal"]
+        try:hits,_=kernel.scan(n,1,D,0,Z,1,D,split=r["done"][0],old_z=max(0,r["done"][1]))
+        except InterruptedError:return n,r,0
+        store_batch(r,n,hits)
+        finish_stage(r)
+        r["clock"]["seconds"]+=time.process_time()-cpu
+        learn(r);complete(n,r)
+        return n,r,1
     blocks=0
     while r.get('extra'):
         a,b,p,last=r['extra'][0]
@@ -37,7 +51,7 @@ def work(n,r,m):
         except InterruptedError:
             r['clock']['seconds']+=time.process_time()-cpu
             return n,r,blocks
-        for t in hits:store(r,n,t)
+        store_batch(r,n,hits)
         if end==last:r['extra'].pop(0)
         else:r['extra'][0][2]=end+1
         blocks+=1
@@ -49,7 +63,7 @@ def work(n,r,m):
         start=time.monotonic()
         try:hits,_=seg.scan(n,kernel)
         except InterruptedError:break
-        for t in hits:store(r,n,t)
+        store_batch(r,n,hits)
         commit(r,seg)
         blocks+=1
         elapsed=time.monotonic()-start
@@ -72,112 +86,174 @@ def work(n,r,m):
     return n,r,blocks
 
 def log(*args):print(time.strftime('%F %T UTC',time.gmtime()),*args,flush=True)
+
+
+def merge_pending(n,snapshot,latest,result):
+    # The coordinator can receive a scaled hit while a process owns a
+    # private copy. Keep the process cursors and union all later arrivals.
+    if latest is not snapshot:
+        extra=set(map(tuple,latest['hits']))-set(map(tuple,snapshot['hits']))
+        store_batch(result,n,extra)
+
 def run(s,args):
     ctx=mp.get_context('fork')
     flag=ctx.RawValue(FLAG,0)
     def stop(*_):flag.value=1
-    signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
-    m=args.mode
+    signal.signal(signal.SIGTERM,stop)
+    signal.signal(signal.SIGINT,stop)
     start=last=time.monotonic()
-    future={}
     rec=s['records']
-    queues={}
-    def report(n,r,mode):
-        t=best(r,'p' if mode==2 else 'a')
-        require(t is not None and (mode!=1 or certified(r)),f'Premature result for {n}')
-        if mode==3:
-            # Persist the discovery and resumable cursor before announcing it.
-            save(args.data,s)
-            if m!=3 and eligible(r,m):
-                queues[m].add(n)
-        event='PRIMITIVE' if mode==2 else 'CERTIFIED MINIMUM' if certified(r) else 'DISCOVERY'
-        log(event,n,t,'H',H(t),'overall minimum verified' if H(t)==r['a']+1
-            else 'primitive minimum verified' if math.gcd(*t)==1 and H(t)==r['p']+1
-            else 'minimum unverified')
-    def prepare(mode):
-        pending=[n for n in active(s,mode) if 'probe' not in rec[str(n)]]
-        if pending:log('Calibrating',len(pending),'targets')
-        last_save=time.monotonic()
-        for i in range(0,len(pending),args.workers):
-            if flag.value:break
-            probes={n:pool.submit(calibrate,n) for n in pending[i:i+args.workers]}
-            for n,f in probes.items():
-                v=f.result()
-                if v:
-                    times,hits=v
-                    target=rec[str(n)]
-                    target.update(probe=times[:2],joint=times[2])
-                    for t in hits:store(target,n,t)
-                    if hits and not eligible(target,mode):
-                        log('CALIBRATION HIT',n)
-                        report(n,target,mode)
-            if time.monotonic()-last_save>=args.interval:
-                save(args.data,s)
-                log('PROBES',min(i+args.workers,len(pending)),'/',len(pending))
-                last_save=time.monotonic()
-            if args.seconds and time.monotonic()-start>=args.seconds:stop()
-        return set(active(s,mode))
+    order={1:[1,3,4],2:[2,3,4],3:[3,4],4:[4]}[args.mode]
+    waiting={m:set() for m in order}
+    catalogue=[]
+    future={}
+    reported=set()
+    submitted={}
+    snapshots={}
+    timings={}
+
+    def enqueue(n):
+        # A target is owned by exactly one queue or one worker.
+        if n not in TARGETS or n in submitted:return
+        r=rec[str(n)]
+        for queue in waiting.values():queue.discard(n)
+        for mode in order:
+            if eligible(r,mode):
+                if mode==4:heapq.heappush(catalogue,catalogue_key(n,r))
+                waiting[mode].add(n)
+                return
+
+    def dispatch():
+        for mode in order:
+            free=args.workers-len(future)
+            if not free or flag.value:return
+            if mode==4:
+                targets=[]
+                while catalogue and len(targets)<free:
+                    n=heapq.heappop(catalogue)[-1]
+                    if n in waiting[4]:
+                        waiting[4].remove(n)
+                        targets.append(n)
+            else:
+                queue=waiting[mode]
+                if not queue:continue
+                ranks={row[2]:row for row in ranking(s,mode,queue)[:free]}
+                targets=list(ranks)
+                queue.difference_update(targets)
+            for n in targets:
+                r=rec[str(n)]
+                calibration=mode!=4 and 'probe' not in r
+                if mode!=4 and (n,mode) not in reported:
+                    _,negscore,_,prob,hours=ranks[n]
+                    log('ASSIGN',n,'mode',mode,'calibration' if calibration else goal(n,r,mode),
+                        f'P={prob:.3%} CPU_h={hours:.4g} score={-negscore:.5g}/h')
+                    reported.add((n,mode))
+                f=pool.submit(calibrate,n) if calibration else pool.submit(work,n,r,mode)
+                snapshots[n]=r
+                submitted[n]=time.monotonic()
+                future[f]=(n,mode,calibration)
+
+    def progress(now):
+        split={i:sum(j==i for _,j,_ in future.values()) for i in order}
+        log('PROGRESS',int(now-start),'s mode',order[0],'active',len(future),
+            'by mode',split,'remaining',counts(s),'blocks',s['blocks'],'representations',totals(s))
+        for n,mode,calibration in sorted(future.values(),key=lambda x:(x[1],x[0])):
+            r=rec[str(n)]
+            cursor=r['extra'][0][2] if r.get('extra') else min((j['p'] for j in r['jobs']),default=1)
+            g=goal(n,r,mode)
+            pct=time_percent(r)
+            if not r['goal'] and not calibration:
+                # A short stage may be entirely in flight. Estimate it from
+                # earlier dispatch-to-return times on this machine.
+                seconds=timings.get((engine(n),g[1]),estimate(r,g)*r.get('rate',1.))
+                pct=min(99.,100*max(0.,now-submitted[n])/max(.001,seconds))
+            log('n',n,'mode',mode,'goal',g,'next p',cursor,
+                'calibration' if calibration else f'stage time ~{pct:.2f}%')
+        summary(s)
+
+    for k in rec:
+        if int(k) in TARGETS:enqueue(int(k))
     try:
         with ProcessPoolExecutor(args.workers,mp_context=ctx,initializer=init,initargs=(flag,)) as pool:
-            s['mode']=m
-            log('MODE',m,'remaining',counts(s))
-            queues[m]=prepare(m)
-            reported=set()
+            s['mode']=order[0]
+            log('MODE',order[0],'remaining',counts(s),'representations',totals(s))
             while True:
                 now=time.monotonic()
                 if args.seconds and now-start>=args.seconds:stop()
-                # Each target is either waiting, in flight, or finished. A vacant
-                # primary queue alone does not mean the primary search is over.
-                if not flag.value and m!=3:
-                    primary=len(queues[m])+sum(mode==m for _,mode in future.values())
-                    if primary<args.workers and 3 not in queues:
-                        queues[3]=prepare(3)
-                    if not primary and not queues[m]:
-                        m=s['mode']=3
-                        log('MODE',3,'remaining',counts(s))
-                for mode in ([m,3] if m!=3 else [3]):
-                    free=args.workers-len(future)
-                    queue=queues.get(mode)
-                    if flag.value or not free or not queue:continue
-                    for _,negscore,n,prob,hours in ranking(s,mode,queue)[:free]:
-                        queue.remove(n)
-                        r=rec[str(n)]
-                        if (n,mode) not in reported:
-                            log('ASSIGN',n,'mode',mode,'V13 cone' if r.get('legacy') else 'V14',
-                                f'P={prob:.3%} CPU_h={hours:.4g} score={-negscore:.5g}/h')
-                            reported.add((n,mode))
-                        future[pool.submit(work,n,r,mode)]=(n,mode)
+                while len(order)>1 and not waiting[order[0]] and not any(
+                        m==order[0] for _,m,_ in future.values()):
+                    order.pop(0)
+                    s['mode']=order[0]
+                    log('MODE',order[0],'remaining',counts(s))
+                dispatch()
                 if not future:break
                 if now-last>=args.interval:
+                    progress(time.monotonic())
                     save(args.data,s)
-                    split={i:sum(j==i for _,j in future.values()) for i in sorted(queues) if i in (m,3)}
-                    log('PROGRESS',int(now-start),'s mode',m,'active',len(future),
-                        'by mode',split,'left',len(queues[m])+split[m],'unresolved',len(active(s,3)),'blocks',s['blocks'])
-                    for n,mode in sorted(future.values()):
-                        r=rec[str(n)]
-                        log('n',n,'mode',mode,'goal',goal(n,r,mode),'next p',min((j['p'] for j in r['jobs']),default=1))
                     last=now
                 done,_=wait(future,timeout=.2,return_when=FIRST_COMPLETED)
                 for f in done:
-                    n,r,b=f.result()
-                    expected,mode=future.pop(f)
-                    require(n==expected,'Worker returned the wrong target')
-                    rec[str(n)]=r
-                    s['blocks']+=b
-                    if not r['goal'] and b:
-                        reported.discard((n,mode))
-                        log('STAGE',n,'mode',mode,'D,Z',r['done'],'excluded',r['a'],'primitive',r['p'])
-                    if eligible(r,mode):
-                        queues[mode].add(n)
+                    n,mode,calibration=future.pop(f)
+                    previous=rec[str(n)]
+                    elapsed=time.monotonic()-submitted.pop(n)
+                    snapshot=snapshots.pop(n)
+                    result=f.result()
+                    if calibration:
+                        if result is None:continue
+                        times,hits=result
+                        r=dict(previous,probe=times[:2],joint=times[2])
+                        store_batch(r,n,hits)
+                        blocks=0
                     else:
-                        report(n,r,mode)
+                        expected,r,blocks=result
+                        require(n==expected,'Worker returned the wrong target')
+                        merge_pending(n,snapshot,previous,r)
+                    if mode==4 and not previous['goal'] and not r['goal'] and blocks:
+                        key=(engine(n),r['done'][1])
+                        timings[key]=.9*timings.get(key,elapsed)+.1*elapsed
+                    # Validate every destination before publishing this slice.
+                    changes={}
+                    if len(r['hits'])>len(previous['hits']):
+                        known=set(map(tuple,previous['hits']))
+                        changes=propagated(rec,((n,t) for t in r['hits'] if tuple(t) not in known))
+                    rec[str(n)]=r
+                    s['blocks']+=blocks
+                    added=remember(s,n,previous,r,mode)
+                    direct_event=s["recent"][-1] if added else None
+                    first_scaled=[]
+                    for key,target in changes.items():
+                        m=int(key)
+                        old=rec[key]
+                        rec[key]=target
+                        remember(s,m,old,target,mode,source=n)
+                        if m in TARGETS and m not in submitted and m not in waiting[4]:
+                            enqueue(m)
+                        if not old['hits']:
+                            first_scaled.append(m)
+                    if first_scaled:
+                        save(args.data,s)
+                        for m in first_scaled:log('FIRST VIA SCALING',m,'from',n,best(rec[str(m)]))
+
+                    if added and mode!=4:
+                        if mode==3 and not first_scaled:save(args.data,s)
+                        log('DISCOVERY',n,'mode',mode,'new',added,direct_event)
+                    if not r['goal'] and blocks and mode!=4:
+                        reported.discard((n,mode))
+                        log('STAGE',n,'mode',mode,'100% D,Z',r['done'],'excluded',r['a'],'primitive',r['p'])
+                    if mode==1 and certified(r):
+                        log('CERTIFIED MINIMUM',n,best(r),'H',H(best(r)))
+                    if mode==2 and best(r,'p'):
+                        log('PRIMITIVE',n,best(r,'p'),'H',H(best(r,'p')))
+                    enqueue(n)
     finally:
-        save(args.data,s);export(args.data,s)
-        log('SAVED',counts(s))
+        save(args.data,s)
+        export(args.data,s)
+        log('SAVED',counts(s),'representations',totals(s))
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--mode',type=int,choices=(1,2,3),default=3,help='1 certify overall minima, 2 find missing primitives, 3 find the first verified triple')
+    p.add_argument('--mode',type=int,choices=(1,2,3,4),default=3,
+        help='1 certify overall minima, 2 find missing primitives, 3 first hits, 4 exhaustive catalogue')
     p.add_argument('--data',type=Path,default=DEFAULT)
     p.add_argument('--workers',type=int,default=1)
     p.add_argument('--seconds',type=float,default=0)

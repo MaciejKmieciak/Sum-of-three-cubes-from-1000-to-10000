@@ -1,4 +1,4 @@
-// Both ±3 and Pair243 rule out 3 dividing d. For Fast9847 retain
+// Both ±3 and Pair243 rule out 3 dividing d. For generic targets and Fast9847 retain
 // prime powers of 3 at the top level and in every recursive branch.
 // table() already includes all admissible 3-powers via roots_for().
 // A branch already contains primes >= bound. Finish using cofactor rows
@@ -38,7 +38,7 @@ int descend_prefix(U m,const Roots& current,U bound,size_t idx){
  idx=std::upper_bound(small.begin(),small.begin()+idx,cap)-small.begin();
  while(idx){
   U p=small[--idx];
-  if(p==3 && n!=9847)continue;
+  if(p==3 && (pair || n%9==3 || n%9==6) && n!=9847)continue;
   for(U q=p;q<=cap;){
    // A final power of 2 has no smaller prime descendants.
    if(p!=2||m*q>=lo){
@@ -54,7 +54,7 @@ int descend_prefix(U m,const Roots& current,U bound,size_t idx){
  return 0;
 }
 int shared_prime(U p){
- if(p==3 && n!=9847)return 0;
+ if(p==3 && (pair || n%9==3 || n%9==6) && n!=9847)return 0;
  if(p>hi/2){
   if(empty_column(p)||!allowed(p))return 0;
   auto t=prime9847(p);

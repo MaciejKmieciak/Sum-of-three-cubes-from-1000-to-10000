@@ -1,10 +1,10 @@
 // Canonical wedge for |z|>21. Handle the entire exceptional interval separately.
 int screen9847(U d,const Roots& roots){
- if(zmin<=21 && d<=19108){
+ if(zmin<=21 && d<=44){
   for(I z=-I(std::min(zmax,U(21)));z<=I(std::min(zmax,U(21)));++z)
    if(U(std::abs(z))>=zmin && exact(d,z))return 1;
  }
- // |9847-z^3| <= 19108 for |z|<=21, and d divides this nonzero integer.
+ // For small z, d^3 <= 4 |9847 - z^3|, hence d <= 44.
  // For 3 not dividing d, z = n-s mod 3 fixes the shift. Reuse
  // stride-three masks. Keep the original progression for powers of 3.
  if(d%3)return pair_large(d,roots);

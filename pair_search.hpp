@@ -3,19 +3,20 @@
 // The modulo-243 table can rule out the entire sign.
 int screen_pair(U d,const Roots& roots){
  if(d%3==0)return 0;
- if(zmin<=U(cr) && d<=n+U(cube(cr))){
+ if(zmin<=U(cr) && d<=2*U(cr+1)){
    I top=I(std::min(zmax,U(cr)));
    for(I z=-top;z<=top;z++)
      if(U(std::abs(z))>=zmin && exact(d,z))return 1;
  }
  return pair_large(d,roots);
 }
-int pair_large(U d,const Roots& roots){
+int pair_large(U d,const Roots& roots,PairTarget* masks=nullptr){
+ if(!masks)masks=pair;
  U low=std::max({U(cr)+1,zmin,canonical_lower(d)});
  if(low>zmax)return 0;
  U rem=low%d,dm=d%81;
  for(int neg=0;neg<2;neg++){
-   const auto& shifts=pair->skip[neg][dm];
+   const auto& shifts=masks->skip[neg][dm];
    if(shifts[0]<0)continue;
    for(U root:roots){
      U r=neg&&root?d-root:root;
@@ -30,7 +31,7 @@ int pair_large(U d,const Roots& roots){
        U left=zmax-u;
        bool more=left/192>=d;
        U live=more?~U(0):~U(0)>>(63-(left/d)/3);
-       U bits=pair->word(neg,d,u,live);
+       U bits=masks->word(neg,d,u,live);
        while(bits){
          U i=__builtin_ctzll(bits);
          U v=u+(3*i)*d; // live guarantees v <= zmax <= INT64_MAX

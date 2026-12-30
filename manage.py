@@ -2,6 +2,7 @@
 import argparse,io
 from campaign import *
 from state import lock
+from events import totals
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('action',choices=['backup','restore','status','import','export'])
 p.add_argument('--zip',type=Path,default=ROOT/'latest.zip')
@@ -34,4 +35,4 @@ elif a.action=='export':
     with lock(folder):
         s=read(folder);export(folder,s)
 else:s=read(folder)
-print('Remaining targets by mode:',counts(s),'| segments:',s['blocks'])
+print('Remaining targets by mode:',counts(s),'| segments:',s['blocks'],'| representations:',totals(s))

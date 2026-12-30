@@ -14,8 +14,29 @@ def sync_first(r):
     if r.get('legacy') and r['hits']:
         r['legacy_hit']=True
 
+def family_label(t):
+    x,y,z=t
+    for a,b in ((x,y),(x,z),(y,z)):
+        if a==-b:
+            return {0:'zero pair',1:'primitive pair'}.get(abs(a),'omitted')
+    return ''
+
+def excluded(t):
+    return family_label(t)=='omitted'
+
+def normalize_cubes(s):
+    for k in range(11,22):
+        n=k**3
+        r=s['records'][str(n)]
+        r['hits']=[t for t in r['hits'] if not excluded(t)]
+        store(r,n,(k,0,0))
+        store(r,n,(k,1,-1))
+        complete(n,r)
+    return reconcile(s)
+
 def store(r,n,t):
     verified(n,t)
+    if excluded(t):return
     t=canon(t)
     require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),f'Conflicting exclusion for {n}: {t}')
     if t not in r['hits']:
@@ -32,6 +53,7 @@ def complete(n,r):
     for k in ('a','p'):
         t=best(r,k)
         r[k]=max(r[k],min(b,H(t)-1) if t else b)
+    if b==LIMIT:r['catalogue_complete']=True
     sync_first(r)
 
 def best(r,k='a'):
@@ -41,6 +63,7 @@ def certified(r,k='a'):
     return t is not None and H(t)==r[k]+1
 
 def eligible(r,m):
+    if m==4:return bool(r['goal']) or not r.get('catalogue_complete',False)
     if m==3:return not r['hits']
     if not r['hits']:return False
     if m==1:return not certified(r)
@@ -62,7 +85,7 @@ def seed(raw):
         r['first']=not r['hits']
         r['discovery']=r['first']
         complete(int(k),r)
-    return upgrade(dict(version=14,base=hashlib.sha256(raw).hexdigest(),records=records,mode=3,blocks=0),raw)
+    return normalize_cubes(upgrade(dict(version=14,base=hashlib.sha256(raw).hexdigest(),records=records,mode=3,blocks=0),raw))
 
 def parse(raw):
     digest,body=raw.split(b'\n',1)
@@ -78,7 +101,7 @@ def parse(raw):
         # best() assumes ascending height. Normalize equal permutations too.
         r['hits']=[list(t) for t in sorted({tuple(canon(t)) for t in r['hits']},key=lambda t:(H(t),t))]
         sync_first(r)
-    return s
+    return normalize_cubes(s)
 
 def read(folder):
     raw=(folder/'state.v4').read_bytes()
@@ -90,13 +113,22 @@ def read(folder):
 def save(folder,s):
     atomic(folder/FILE,encode(s))
 
+def milestone(covered):
+    h=100_000
+    while h<=covered and h<LIMIT:h*=2
+    return min(LIMIT,h)
+
 def goal(n,r,m):
     # Exact inverse of the coverage inequality at the requested height.
     if r['goal']:return r['goal']
     d,z=r['done']
     b=max(height(d,z,n),r['p' if m==2 else 'a'])
     h=min(LIMIT,max(100,2*b))
-    t=best(r,'p' if m==2 else 'a')
+    if m==4:
+        # Expand by common height milestones. A certificate alone cannot
+        # substitute for a rectangle that archived all of its witnesses.
+        h=milestone(height(d,z,n))
+    t=None if m==4 else best(r,'p' if m==2 else 'a')
     if t:h=min(h,H(t)-1 if m==1 else H(t))
     lo,hi=max(d,2*cube_root(n)),max(d,h)
     while lo<hi:
@@ -109,18 +141,26 @@ def active(s,m):
     return [int(k) for k,r in s['records'].items() if int(k) in TARGETS and eligible(r,m)]
 
 def counts(s):
-    return {i:len(active(s,i)) for i in [1,2,3]}
+    return {i:len(active(s,i)) for i in [1,2,3,4]}
 
 def export(folder,s):
     import io
+    for filename,scope in [('all_solutions.csv',TARGETS),('small_solutions.csv',set(range(1,1001)))]:
+        buf=io.StringIO()
+        w=csv.writer(buf);w.writerow(['n','x','y','z','height','primitive','certified_minimum','certified_primitive_minimum','provisional','cube_family'])
+        for n in sorted(scope.intersection(map(int,s['records']))):
+            r=s['records'][str(n)]
+            for t in r['hits']:
+                p=math.gcd(*t)==1
+                w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(not certified(r)),family_label(t)])
+        atomic(folder/filename,buf.getvalue().encode())
     buf=io.StringIO()
-    w=csv.writer(buf);w.writerow(['n','x','y','z','height','primitive','certified_minimum','certified_primitive_minimum','provisional'])
+    w=csv.writer(buf)
+    w.writerow(['n','completed_D','completed_Z','complete_height','stored_triples'])
     for n in sorted(TARGETS.intersection(map(int,s['records']))):
         r=s['records'][str(n)]
-        for t in r['hits']:
-            p=math.gcd(*t)==1
-            w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(not certified(r))])
-    atomic(folder/'all_solutions.csv',buf.getvalue().encode())
+        w.writerow([n,*r['done'],height(*r['done'],n),len(r['hits'])])
+    atomic(folder/'catalogue.csv',buf.getvalue().encode())
 
 def upgrade(s,raw):
     """Import V13 once. Never infer a cone from rectangular coverage."""
@@ -155,4 +195,54 @@ def upgrade(s,raw):
             from state import seal
             seal(r)
     s['priority_version']=1
+    return s
+
+
+def store_batch(r,n,hits):
+    if not hits:return
+    known=set(map(tuple,r['hits']))
+    for t in hits:
+        verified(n,t)
+        t=tuple(canon(t))
+        if excluded(t):continue
+        require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),f'Conflicting exclusion for {n}: {t}')
+        known.add(t)
+    r['hits']=[list(t) for t in sorted(known,key=lambda t:(H(t),t))]
+    sync_first(r)
+
+def relatives(n,t):
+    """Enumerate the complete scale family, including non-divisor siblings."""
+    g=math.gcd(*t)
+    if g==1 and n>1250:return
+    base=n//(g**3)
+    x,y,z=(v//g for v in t)
+    for k in range(1,cube_root(10000//base)+1):
+        if k==g:continue
+        triple=(x*k,y*k,z*k)
+        if not excluded(triple):
+            yield base*k**3,triple
+
+def propagated(records,sources):
+    """Build verified replacement records without mutating worker snapshots."""
+    pending={}
+    for n,t in sources:
+        for m,u in relatives(n,t):
+            if str(m) in records:
+                pending.setdefault(m,set()).add(u)
+    changes={}
+    for m,hits in pending.items():
+        old=records[str(m)]
+        hits.difference_update(map(tuple,old['hits']))
+        if hits:
+            updated=old.copy()
+            store_batch(updated,m,hits)
+            changes[str(m)]=updated
+    return changes
+
+def reconcile(s):
+    # Also repair a compatible ledger subsequently written by an older runner.
+    records=s['records']
+    changes=propagated(records,((int(k),t) for k,r in records.items() for t in r['hits']))
+    records.update(changes)
+    s['scale_version']=1
     return s

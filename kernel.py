@@ -40,8 +40,8 @@ class Kernel:
         os.environ.pop('CUBES_INTERNAL_PRIME_TABLE',None)
         if sys.byteorder!='little':raise RuntimeError('Use a little-endian Linux CPU')
         lib=self.lib=C.CDLL(str(ROOT/'search.so'))
-        if not hasattr(lib,'shared_crt_enabled') or lib.cubes_native_abi()!=14:
-            raise RuntimeError('Rebuild the V14 native library')
+        if not hasattr(lib,'shared_crt_enabled') or lib.cubes_native_abi()!=16:
+            raise RuntimeError('Rebuild the V16 native library')
         lib.scan_region.argtypes=[U]*14+[P,P,C.POINTER(FLAG)]
         lib.scan_region.restype=C.c_int
         self.flag=flag if flag is not None else FLAG()

@@ -220,7 +220,7 @@ struct Engine{
  Roots roots(U p,U q){if(q>ROOT_CACHE_LIMIT)return roots_for(n,p,q);auto it=cache.find(q);if(it!=cache.end())return it->second;auto r=roots_for(n,p,q);cache.emplace(q,r);return r;}
  // Recursion uses strictly descending prime factors: no duplicated modulus.
  template<class F> int products(U limit,size_t idx,U m,const Roots&r,U largest,F& f){if((++ticks&4095)==0&&cancelled())throw Cancelled{};int rc=f(m,r,largest);if(rc)return rc;U maxp=limit/m;idx=std::min(idx,size_t(std::upper_bound(small.begin(),small.end(),maxp)-small.begin()));while(idx){U p=small[--idx];for(U q=p;q<=maxp;){Roots t=roots(p,q);if(t.empty())break;Roots rr=combine(m,r,q,t);rc=products(limit,idx,m*q,rr,largest==1?p:largest,f);if(rc)return rc;if(q>maxp/p)break;q*=p;}}return 0;}
- const std::vector<Row>& table(U limit){for(auto it=tables.begin();it!=tables.end();++it)if(it->n==n&&it->limit==limit){tables.splice(tables.begin(),tables,it);return tables.front().rows;}Table t{n,limit,{}};auto collect=[&](U m,const Roots&r,U p){t.rows.push_back({m,p,r});return 0;};products(limit,std::upper_bound(small.begin(),small.end(),limit)-small.begin(),1,Roots{0},1,collect);std::sort(t.rows.begin(),t.rows.end(),[](auto&a,auto&b){return a.m<b.m;});tables.push_front(std::move(t));if(tables.size()>32)tables.pop_back();return tables.front().rows;}
+ const std::vector<Row>& table(U limit){for(auto it=tables.begin();it!=tables.end();++it)if(it->n==n&&it->limit>=limit){tables.splice(tables.begin(),tables,it);return tables.front().rows;}Table t{n,limit,{}};auto collect=[&](U m,const Roots&r,U p){t.rows.push_back({m,p,r});return 0;};products(limit,std::upper_bound(small.begin(),small.end(),limit)-small.begin(),1,Roots{0},1,collect);std::sort(t.rows.begin(),t.rows.end(),[](auto&a,auto&b){return a.m<b.m;});tables.push_front(std::move(t));if(tables.size()>32)tables.pop_back();return tables.front().rows;}
  static bool qr(U q,U p){static const auto masks=[](){std::array<U,66> a{};for(U m:{64,9,5,7,11,13,17,19,23,31})for(U x=0;x<m;++x)a[m]|=U(1)<<(x*x%m);return a;}();return (masks[p]>>(q%p))&1;}
  void put(int k,W v){UW u=UW(v);answer[2*k]=U(u);answer[2*k+1]=U(u>>64);}
  template<class Q> static bool square_filters(const Q& q){return qr(U(q%64),64)&&qr(U(q%9),9)&&qr(U(q%5),5)&&qr(U(q%7),7)&&qr(U(q%11),11)&&qr(U(q%13),13)&&qr(U(q%17),17)&&qr(U(q%19),19)&&qr(U(q%23),23)&&qr(U(q%31),31);}
@@ -323,13 +323,49 @@ struct Engine{
    if(d%3==0)return 0;
    // Non-cube-free ±3: residue and sign still hold, reciprocity is off.
    I top=I(std::min(U(cr),zmax));
-   if(zmin<=U(top)&&d<=2*n)
+   if(zmin<=U(top)&&d<=2*U(cr+1))
     for(I z=-top;z<=top;z++)if(U(std::abs(z))>=zmin&&exact(d,z))return 1;
    U low=std::max({zmin,U(cr)+1,canonical_lower(d)});
    return low<=zmax?packed9(d,r,low,bs_target->sum_sign(d),*bs_target):0;
   }
 #endif
   if(bs_target&&bs_target->specialized)return screen9(d,r,*bs_target);
+  // Generic targets also have z = n - (x+y) mod 3. Above
+  // 2*(cr+1), |z|<=cr is impossible since |x^3+y^3|>=d^3/4.
+  if(d>2*U(cr+1)){
+   zmin=std::max({zmin,U(cr)+1,canonical_lower(d)});
+   if(zmin>zmax)return 0;
+#ifdef FAST9847
+   if(d%3){
+    auto* masks=&pair_target(n);
+    return pair_large(d,r,masks);
+   }
+   // When 3 divides d, a root progression cannot be thinned by
+   // stride three. Intersect full stride-one residue masks instead.
+   const auto& masks=packed_target<1>(n);
+   U rem=zmin%d;
+   for(U root:r)for(int neg=0;neg<2;neg++){
+    U v=neg&&root?d-root:root;
+    U u=zmin+(v>=rem?v-rem:v+d-rem);
+    while(u<=zmax){
+     U left=zmax-u;
+     bool more=left/64>=d;
+     U live=more?~U(0):~U(0)>>(63-left/d);
+     U bits=masks.word(neg,d,u,live);
+     while(bits){
+      U i=__builtin_ctzll(bits),magnitude=u+i*d;
+      ++positions;
+      if(exact(d,neg?-I(magnitude):I(magnitude)))return 1;
+      bits&=bits-1;
+     }
+     if(!more)break;
+     u+=64*d;
+     if((++ticks&4095)==0&&cancelled())return 2;
+    }
+   }
+   return 0;
+#endif
+  }
   U steps=(zmax-zmin)/d;if(steps>1022)return dense(d,r);U cap=2*steps+4;if(r.size()>100000/cap)return dense(d,r);
   if(zmax<=U(INT64_MAX)-d && d<=U(INT64_MAX)/2){if(zmax<=FAST_Z)return short_screen<I,true>(d,r);return short_screen<I,false>(d,r);}
   return short_screen<W,false>(d,r);
@@ -355,7 +391,7 @@ struct Engine{
 #endif
  int prime(U p){if(p==1)return lo<=1&&allowed(1)?screen(1,Roots{0}):0;if(p>hi||(lo+p-1)/p>hi/p)return 0;
 #ifdef FAST9847
-  if(!enumerate_only && (pair || n%9==3 || n%9==6))
+  if(!enumerate_only)
    return shared_prime(p);
 #endif
   if(hi/p<=COFACTOR&&(p>hi/p||p>=64)){
@@ -371,7 +407,7 @@ struct Engine{
 // A block only needs smaller factors up to min(p-1,hi/p). Avoid allocating
 // enormous tables for direct high-prime API calls; production maps the stage table.
 static void init_job_primes(U hi,const U* primes,U count){U need=COFACTOR;for(U i=0;i<count;++i){U p=primes[i];if(p>=2&&p<=hi)need=std::max(need,std::min(p-1,hi/p));}init_primes(need*need);}
-extern "C" int cubes_native_abi(){return 14;}
+extern "C" int cubes_native_abi(){return 16;}
 static int cubes_native(const Region& region,U n,U lo,U hi,U zmin,U zmax,I cr,U mask,const uint8_t* three,const U* primes,U count,Callback cb,U* answer,U* stats,const uint32_t* stop){
  if(!n||n>N_LIMIT||!lo||lo>hi||hi>D_LIMIT||zmin>zmax||zmax>Z_LIMIT)return -1;
  try{if(stopped(stop))return 2;init_job_primes(hi,primes,count);Engine e{n,lo,hi,zmin,zmax,mask,cr,three,cb,answer,stop};int rc=0; e.region=region; e.bs_target=&bs9::target(n);

@@ -8,6 +8,8 @@ U canonical_lower(U d) const {
  return u>W(Z_LIMIT)?Z_LIMIT+1:U(u);
 }
 bool finish_solution(U d,I z,W s,W t){
+ // d is positive, so cancellation can only involve z. Keep the zero and unit pairs.
+ if((z>1 || z< -1) && (s+t==-2*W(z) || s-t==-2*W(z)))return false;
  // For |z|>cr, both reconstructed components must have magnitude >= |z|.
  // They must have opposite signs in the canonical ordering. Equal heights
  // are deliberately permitted. Small exceptions are searched without this cut.
@@ -110,7 +112,7 @@ int screen9(U d,const Roots& roots,bs9::Target& target){
  rc=interval9(d,roots,a,b,sign,target);if(rc)return rc;}
  // Preserve all exceptional small-z cases, including equal magnitudes and
  // cubes of the same sign. For positive n and |z|<=cr, n-z^3>=0.
- U top=std::min(zmax,U(cr));if(sign>0&&zmin<=top&&d<=2*n){int rc=interval9(d,roots,-I(top),-I(zmin),1,target);if(rc)return rc;
+ U top=std::min(zmax,U(cr));if(sign>0&&zmin<=top&&d<=2*U(cr+1)){int rc=interval9(d,roots,-I(top),-I(zmin),1,target);if(rc)return rc;
   U start=std::max(zmin,U(1));if(start<=top)return interval9(d,roots,I(start),I(top),1,target);}
  return 0;
 }

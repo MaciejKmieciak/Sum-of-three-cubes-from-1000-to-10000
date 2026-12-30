@@ -1,220 +1,156 @@
-# Sums of three cubes · 1,001–10,000
+# Sums of three cubes · V16
 
-[Explore the catalogue](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) · [Download solutions](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/solutions.csv) · [Download search limits](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/coverage.csv)
+[Explore the catalogue](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) · [Project on GitHub](https://github.com/MaciejKmieciak/Sum-of-three-cubes-from-1000-to-10000/)
 
-This project searches for integers $x$, $y$ and $z$, including negative values and zero, that satisfy
+Which integers can be written as $x^3+y^3+z^3=n$? How small can the coordinates be, and what other triples exist?
 
-$$
-x^3+y^3+z^3=n.
-$$
+This CPU search covers **1,001 through 10,000**. Cubes have residues 0, 1 or −1 modulo 9. That rules out sums congruent to 4 or 5 and leaves **7,000 targets**. Coordinates can be negative or zero. Permutations count once. The public website also covers 1 through 1,000.
 
-The search engine covers $1{,}001 \le n \le 10{,}000$. The [interactive catalogue](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) also includes results for 1–1,000.
+The **height** of a triple is $H=\max(|x|,|y|,|z|)$. A triple is **primitive** if the greatest common divisor of its coordinates is 1. A verified equation establishes existence. To certify a minimum we must also exclude every smaller height in the relevant category.
 
-The project asks three questions about each integer. Does it have a representation? Can the coordinates be chosen with no common factor greater than one? How small can the largest absolute coordinate be?
+## Start here
 
-## Progress
-
-**V14.2 · 30 December 2026** · [6,876 of 7,000 admissible integers represented](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) **(98.23%)**
-
-Every integer cube is congruent to 0, 1 or −1 modulo 9. A sum of three cubes therefore cannot be congruent to 4 or 5. This rules out 2,000 of the 9,000 integers in the search range.
-
-| Project milestone | Integers |
-|---|---:|
-| Admissible | 7,000 |
-| At least one verified representation | 6,876 |
-| At least one primitive representation | 6,853 |
-| Minimum height verified | 6,813 |
-| Minimum primitive height verified | 6,698 |
-| No representation in the project data | 124 |
-
-These figures come from the supplied December 30 checkpoint. The categories overlap. The project stores 7,865 distinct triples in this range, counting permutations once. The catalogue may contain later results.
-
-One example from this snapshot is a primitive representation of 6,540.
-
-$$
-6540 = (-20396613496003)^3 + 17682647909906^3 + 14352441555551^3
-$$
-
-Its height is 20,396,613,496,003. The search has excluded every representation through height 13,011,931,187,929. Whether a smaller triple exists between those heights remains open in the project data.
-
-## Search modes
-
-The **height** of a triple is $H=\max(|x|,|y|,|z|)$. A triple is **primitive** if $\gcd(|x|,|y|,|z|)=1$. A minimum is certified when a verified triple of height $H$ is known and every smaller height has been excluded in the relevant category.
-
-| Mode | Goal | Targets in snapshot | When the queue empties |
-|---|---|---:|---|
-| `1` | Find a smaller representation or certify the best known overall height | 63 | Switch to mode 3 |
-| `2` | Find a primitive triple where only nonprimitive triples are known | 23 | Switch to mode 3 |
-| `3` | Find the first representation for an unresolved target | 124 | Stop |
-
-Modes 1 and 2 share two targets in this snapshot. A nonprimitive triple can be the overall minimum. Mode 2 continues to seek a primitive triple in that case and stops searching that target once it finds one. It does not require the primitive triple to be minimal.
-
-Mode 3 searches exactly those targets with no verified triple. After the first successful segment or calibration it records the discovery and leaves any unfinished stage available for mode 1 or 2. Mode 1 checks overall minimality. Mode 2 looks for a missing primitive representation. Spare workers can run mode 3 while mode 1 or 2 is active. After switching fully to mode 3, start mode 1 or 2 again to pick up newly eligible targets.
-
-## Quick start
-
-Use a little-endian Linux machine with Python 3.10 or later, a C++17 compiler and GMP. Python uses only the standard library. On Ubuntu or Debian, install the build dependencies and optional terminal multiplexer with
+Use little-endian Linux, Python 3.10 or later, a C++17 compiler and GMP. Python uses only the standard library. On Debian or Ubuntu, install the dependencies and unpack the release in a new directory.
 
 ```bash
 sudo apt update
 sudo apt install -y python3 g++ libgmp-dev unzip tmux
+unzip cubes16.zip
+cd cubes16
+python3 build.py
 ```
 
-Run the following commands in the directory containing `run.py`, `build.py` and `seed.gz`. The standalone search ZIP extracts to `cubes14/`. Build on the machine that will run the search because the compiler optimizes for its CPU.
+Build on the machine that will run the search. V16 requires the new native library. Choose **one** of the following ways to initialize the campaign.
+
+### Continue a V14 or V15 search
+
+Stop the old runner with **Ctrl+C** and wait for `SAVED`. In the old directory, create a final backup with a new filename.
 
 ```bash
-python3 build.py
+python3 manage.py backup --zip "$HOME/before-v16.zip"
+```
+
+If you used a custom data directory, include its `--data` option in that command. Back in the new `cubes16` directory, restore the backup.
+
+```bash
+python3 manage.py restore --zip "$HOME/before-v16.zip"
 python3 manage.py status
 ```
 
-If the directory already contains the campaign you want, try a short run. This performs real work and saves progress. For a fresh checkout without campaign data, [import or restore a backup](#backups-and-migration) first.
+Keep the old directory and backup. Restore refuses to replace an existing campaign. The included snapshot is for new users. Restoring it in place of a newer backup would lose later work.
+
+### Start from the included snapshot
 
 ```bash
-python3 run.py --mode 3 --workers 2 --seconds 60
+python3 manage.py restore --zip snapshot.zip
+python3 manage.py status
 ```
 
-For continuous operation choose **one** of the following commands.
+The 30 December 2026 snapshot contains 270,299,954 completed segments. After propagation it has **8,669 distinct representations** for **6,876 integers**, 6,853 with primitive witnesses, 6,813 certified overall minima and 6,698 certified primitive minima. There are 124 unresolved targets. The archive for 1–1,000 has another 1,085 triples, for a combined 9,754. An unresolved target may have a solution outside the searched region.
 
-```bash
-# Certify overall minima
-python3 run.py --mode 1 --workers 32
+## How solutions travel between integers
 
-# Find missing primitive representations
-python3 run.py --mode 2 --workers 32
+V16 checks the entire ledger when it opens a checkpoint. During a run, the coordinator processes each new triple as soon as its worker returns a result. It divides the coordinates by their full gcd $g$ and divides the target by $g^3$. It then generates every positive integer multiple of that primitive triple whose target is at most 10,000. Each candidate passes an exact equation and exclusion check before storage.
 
-# Continue unresolved targets
-python3 run.py --mode 3 --workers 32
-```
+For example, $(12,-6,0)$ solves 1,512. Its primitive form $(2,-1,0)$ solves 7. The program also records $(6,-3,0)$ for 189, $(8,-4,0)$ for 448 and $(22,-11,0)$ for 9,317, among others. This includes scale factors that do not divide the original gcd.
 
-| Option | Default | Meaning |
+- Only 1,001–10,000 receive worker assignments. All 7,778 admissible targets from 1 through 10,000 can supply or receive triples.
+- Queued work is reconsidered immediately. A busy target keeps its cursor and merges arrivals at the end of its worker slice. A first hit can remove mode 3 work, a primitive hit can satisfy mode 2, and a shorter witness can reduce a future mode 1 goal.
+- Scaling supplies witnesses only. It never advances an exclusion, completes a rectangle or skips a mode 4 stage. A witness can certify a minimum if existing exclusions already cover every smaller height.
+- The coordinator labels propagated discoveries with the source integer. It reports separate counts for the main range, the smaller archive and their combined total.
+- The separate website builder checks V16 backups for missing reductions and multiples. It continues to merge independent website sources. Those external files do not feed the running search.
+
+## Choose a search
+
+| Start | First priority | Fallback order |
 |---|---|---|
-| `--mode` | `3` | Starting queue |
-| `--workers` | `1` | Maximum worker processes, one per active integer |
-| `--seconds` | `0` | Runtime limit in seconds, with zero meaning no time limit |
-| `--interval` | `30` | Seconds between progress reports and periodic checkpoints |
-| `--data` | `data` | Campaign directory |
+| 1 | Certify the smallest overall height for represented targets | 3 → 4 |
+| 2 | Find a primitive triple where only nonprimitive ones are known | 3 → 4 |
+| 3 (default) | Find a first triple for each unresolved target | 4 |
+| 4 | Catalogue all representations for every target, subject to the cube convention | Continue to increasing heights |
 
-Run one search process per campaign directory. Press **Ctrl+C** and wait for `SAVED` before restarting. You can change the mode or worker count when resuming.
-
-For a remote session, start `tmux new -s cubes` before launching the search. Detach with **Ctrl+B**, then **D**. Reconnect with `tmux attach -t cubes`.
-
-## Reading the output
-
-| Message | Meaning |
-|---|---|
-| `ASSIGN` | Target, stage type, estimated hit probability, CPU hours and scheduling score |
-| `PROGRESS` | Elapsed time, mode, active workers, targets left and completed segments |
-| `STAGE` | Completed rectangle and inclusive exclusions for overall and primitive solutions |
-| `CERTIFIED MINIMUM` | The reported height is minimal. The run may have improved the previous best or confirmed it. |
-| `PRIMITIVE` | A primitive representation was found in mode 2 |
-| `DISCOVERY` | The search found a representation whose minimum remains unverified |
-| `SAVED` | The checkpoint and CSV export have been written |
-
-To check queue sizes while the search runs, use `python3 manage.py status`. After an orderly stop, inspect all recorded triples for a particular integer with
+For a short run that saves real progress, use
 
 ```bash
-grep '^6540,' data/all_solutions.csv
+python3 run.py --mode 4 --workers 2 --seconds 60
 ```
 
-The CSV includes height, primitive status, both minimum flags and a provisional flag. The provisional column is 1 while the overall minimum for that integer remains unverified. Every exported equation has been checked. To identify improvements, compare the lowest height per integer with an earlier export. Import coordinate columns as text in spreadsheets to preserve every digit.
-
-## Backups and migration
-
-Create a ZIP from the last saved checkpoint. For the most recent results, stop the search first. Use a new filename to retain earlier snapshots.
+For continuous operation choose one command. Adjust the worker count to your CPU allocation.
 
 ```bash
+python3 run.py --mode 1 --workers 32
+python3 run.py --mode 2 --workers 32
+python3 run.py --mode 3 --workers 32
+python3 run.py --mode 4 --workers 32
+```
+
+Each worker owns one integer at a time. With 32 workers, 23 mode 2 targets and at least nine unresolved targets, the initial split is 23 in mode 2 and nine in mode 3. With only two unresolved targets, the remaining seven workers start mode 4 immediately. An integer can qualify for several modes but has a single owner and a shared search cursor. Counts by mode overlap.
+
+Workers reconsider priorities between slices. A discovery in mode 3 can return to a higher queue while that queue remains active. After a full transition the runner moves forward only. Restart in the earlier mode to prioritize it again. A target with no solution may keep a worker in mode 2 or 3 indefinitely. Start directly in mode 4 for the entire catalogue.
+
+### How mode 4 advances
+
+Fresh targets start at height 100,000. Subsequent milestones double. V16 gives priority to the lowest outstanding milestone, then to unfinished stages and estimated yield per CPU time. A worker resumes an existing stage at its original bounds even if those bounds exceed the current milestone. Free workers may advance other targets while slower searches finish. The scheduler uses a heap and skips a separate calibration pass over all 7,000 targets.
+
+Every completed segment retains its distinct verified hits, including primitive, nonprimitive, taller and tied solutions. Finding a triple never ends a mode 4 stage. Exhaustiveness applies through each target’s completed height. There is no finite claim of completeness over unbounded integers.
+
+### Perfect cubes
+
+For the 11 cubes $n=k^3$ in this search, $(k,t,-t)$ is a solution for every integer $t$. V16 represents this infinite family with two rows.
+
+| Representative | Meaning |
+|---|---|
+| $(k,0,0)$ | The zero-pair identity, with gcd $k$ |
+| $(k,1,-1)$ | A primitive witness at height $k$ |
+
+Every other member has height at least $k$. Keeping both witnesses preserves the minimum and primitive minimum questions. The same rule applies on import and during search. All solutions without a cancelling pair are retained. The main total includes these 22 rows. The second total excludes both representatives. The separate 1–1,000 archive preserves its historical rows. New propagation skips all other cancelling pairs.
+
+## Monitor and resume
+
+Every 30 seconds the coordinator reports the worker split, outstanding targets, completed segments, both representation totals and the five latest new triples. Times are UTC and reflect receipt by the coordinator. Recent history survives restarts. V15 history is preserved. Backfilling older results does not create fictitious discovery timestamps. A batch can contain several triples for one integer.
+
+Each worker line shows the target, mode, stage goal $(D,Z)$, next prime cursor and estimated percentage of stage time. Small primes can dominate the runtime. The estimate combines a smooth-number approximation, prime range, small-divisor costs, partial slices, extension work and measured timings. Short stages can finish in one call, so their live estimates use comparable dispatch times when available. Estimates can change and never establish coverage. Calibration is reported separately. Mode 4 omits individual assignment and completion lines to keep the log readable.
+
+| Option | Default | Purpose |
+|---|---|---|
+| `--workers` | 1 | Maximum worker processes |
+| `--seconds` | 0 | Run until stopped, or set a positive time limit in seconds |
+| `--interval` | 30 | Seconds between reports and checkpoint writes |
+| `--data` | `data` | Campaign directory for the runner and management commands |
+
+Press **Ctrl+C** once and wait for `SAVED`. A partial native segment can be retried. After a crash, work since the last durable checkpoint may need repeating. Restart with any mode or worker count. Use one runner per directory. The lock file is created automatically. For remote runs, start `tmux new -s cubes`, detach with **Ctrl+B**, then **D**, and reconnect with `tmux attach -t cubes`.
+
+## Backups and exports
+
+```bash
+python3 manage.py status
 python3 manage.py backup --zip latest.zip
-realpath latest.zip
-```
-
-**Restore a V14 or V14.1 backup** into an unused directory.
-
-```bash
 python3 manage.py restore --zip latest.zip --data restored
-python3 manage.py status --data restored
-python3 run.py --mode 3 --workers 32 --data restored
+python3 manage.py export --data restored
 ```
 
-**Import a V13 backup** containing `data/state.v4` into an unused directory.
+Backup reads the latest committed checkpoint and can run during a search. Stop the runner for a final backup or to export its active directory. For a V13-only backup use `python3 manage.py import --zip old.zip --data imported`. Keep using the selected `--data` path on subsequent commands.
 
-```bash
-python3 manage.py import --zip older.zip --data live
-python3 manage.py status --data live
-python3 run.py --mode 3 --workers 32 --data live
-```
-
-Keep using the same `--data` argument for every command in that campaign, including backups. For example, use `python3 manage.py backup --data live --zip latest.zip` after the V13 import.
-
-| File | Purpose |
+| File | Contents |
 |---|---|
-| `data/campaign.v14` | Active checkpoint with triples, exclusions, timing samples and resumable search positions |
-| `data/state.v4` | Immutable V13 base paired with the campaign |
-| `data/all_solutions.csv` | Human-readable export, regenerated on shutdown or with `python3 manage.py export` while stopped |
-| `seed.gz` | Numerical history required for imports and upgrades |
+| `data/campaign.v14` | Active checksummed ledger, cursors, timing history and recent events. The filename and schema are retained for compatibility. |
+| `data/state.v4` | Immutable base paired with the ledger by its digest |
+| `data/all_solutions.csv` | Exact signed coordinates, heights, primitive and minimum flags, and cube-family labels |
+| `data/small_solutions.csv` | Historical and propagated triples for 1–1,000, in the same format as the main export |
+| `data/catalogue.csv` | Completed rectangle, guaranteed height and stored count for each target |
+| `seed.gz` | Historical data for imports |
 
-The backup contains both checkpoint files. Keep them together. Never run V13 against an active V14 data directory.
+Restore, export and clean shutdown regenerate the CSV files. Keep large coordinates as text when opening CSVs in a spreadsheet. The two checkpoint files belong together. Avoid older writers on upgraded data because they can reintroduce cancelling pairs. The website builder runs separately. Apply the V16 builder patch before merging newer backups with historical sources.
 
-## How the search works
+## Mathematics and limits
 
-The Python scheduler distributes work across C++ search engines based on the Booker–Sutherland method. For a triple ordered by decreasing absolute coordinate, set $d=|x+y|$. Then $d$ divides $n-z^3$, so the engine can restrict the search to roots of
+Order coordinates by decreasing absolute value. With $d=|x+y|>0$, the equation implies $z^3\equiv n\pmod d$. Generic targets now use the shared cofactor tables and packed residue masks, including a separate stride-one path for multiples of three. The engine enumerates moduli by largest prime factor, combines roots by the Chinese remainder theorem, filters impossible residues and reconstructs candidates exactly. Python independently checks each returned equation with arbitrary-precision integers.
 
-$$
-z^3 \equiv n \pmod d.
-$$
+A rectangle bounds $d\le D$ and $|z|\le Z$. The other two coordinates can be much larger. The program uses an integer coverage inequality to compute the guaranteed complete height. For large fresh stages, $Z/D$ approaches 4.847322. Existing V13 cone extensions and backfill positions are resumed. Only the rectangular core contributes to the conservative height guarantee. Reports may contain verified triples far above it.
 
-The engine enumerates moduli by largest prime factor, combines roots using the Chinese remainder theorem and applies modular filters before exact reconstruction. It uses specialized paths for several residue classes and for 9,847. Python verifies the resulting equations with arbitrary-precision integers.
+Coverage relies on the imported search history. Stored coordinates have arbitrary precision, while native search bounds are limited to signed 64-bit integers. Large known triples can exceed those bounds. A mode 1 search cannot certify such a height by exceeding the native limit.
 
-### Scheduling
-
-All modes prioritize estimated discoveries per CPU hour. The score combines conjectured solution density, remaining coverage, calibration measurements and observed stage costs. A higher score means a shorter estimated wait for a discovery. In mode 1 the score estimates the chance of finding a smaller triple. Certifying the existing one is also a successful outcome.
-
-Calibration can take time on the first run. The program retains exact hits from calibration and saves timing samples. Only completed search work advances the coverage guarantee.
-
-### Complete height and minimum verification
-
-A rectangular stage bounds $d$ by $D$ and the smallest absolute coordinate by $Z$. The other two coordinates can exceed $Z$. A triple found early in a stage can also be taller than a triple found later.
-
-For large fresh stages, the ratio approaches
-
-$$
-\frac{Z}{D} \approx \frac{1}{1-2^{-1/3}} \approx 4.847322.
-$$
-
-The engine chooses integer bounds using the exact coverage inequality. It records all distinct hits, finishes the required coverage and checks whether every height below the best triple has been excluded. Interrupted segments are retried. A progress percentage or a candidate's height alone cannot certify a minimum.
-
-### Inherited V13 stages
-
-Mode 3 gives unfinished V13 stages the first worker slots, ordered by discovery score. In the December 28 snapshot, 31 of 32 inherited stages already used an extended search region with $|z| \le \max(Z,195d)$. The primitive triple for 7,499 moves that target into mode 1. The outstanding extension and the original cursors are retained for resumption.
-
-Once an inherited stage completes, subsequent stages use V14 geometry.
-
-## Catalogue and website
-
-The search runs independently of the website. To refresh the catalogue, transfer the backup ZIP to the machine with the **separate website builder**. Run these commands from the builder directory.
-
-```bash
-python3 build.py --backup latest.zip
-python3 verify.py
-```
-
-Publish the generated `docs/` directory, including `.nojekyll`. The catalogue offers separate views for overall and primitive minima, remaining search intervals and [all recorded public triples](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/triples.csv).
-
-## Tests and limitations
-
-After compiling the search engine, run
-
-```bash
-python3 test_discovery.py
-```
-
-These regression tests cover old discovery flags, native first hits, subsequent certification, calibration, spare workers and extension cursors. They use temporary data.
-
-- An unresolved entry means the project has no verified triple for that integer. It may have a solution outside the searched region or in another source.
-- Minimum certificates depend on the accuracy of the imported search records. The test suite does not independently replay historical searches.
-- Native search bounds use signed 64-bit integers. The known representation for 4,632 exceeds this range in height. If the engine reaches its limit without finding a smaller triple, it stops without certifying that minimum.
-- Modes 2 and 3 can run indefinitely if a required representation does not exist.
-
-## Mathematical references
+### Further reading
 
 - Andrew R. Booker, [*Cracking the problem with 33*](https://arxiv.org/abs/1903.04284).
-- Andrew R. Booker and Andrew V. Sutherland, [*On a question of Mordell*](https://arxiv.org/abs/2007.01209), especially Sections 2 and 4 on solution density and search geometry.
+- Andrew R. Booker and Andrew V. Sutherland, [*On a question of Mordell*](https://arxiv.org/abs/2007.01209).
