@@ -11,8 +11,8 @@
   // A stale HTML page can still discover a newly deployed catalogue.
   (() => {
     if (!['http:', 'https:'].includes(location.protocol)) return;
-    const currentRelease = 'ac5d07e757f0a7d8b0184e48';
-    const currentBuild = 1798551149272;
+    const currentRelease = '28008e0fdb00449e03dfa0ee';
+    const currentBuild = 1798636801050;
     let checking = false, lastChecked = 0;
     async function checkForUpdate(force = false) {
       if (checking || (!force && Date.now() - lastChecked < 30000)) return;
@@ -47,7 +47,7 @@
   })();
   </script>
   <link rel="stylesheet" href="styles.css?v=7281f32863c0573d">
-  <script defer src="data.js?v=1a54726ef303397c"></script>
+  <script defer src="data.js?v=74da569809686402"></script>
   <script defer src="app.js?v=ee612df0f34491ea"></script>
 </head>
 <body>
@@ -55,7 +55,7 @@
   <header class="topbar">
     <div class="wrap top-inner">
       <a class="brand" href="#" aria-label="Three Cubes home"><span class="brand-mark" aria-hidden="true">∑</span><span>Three Cubes<span class="brand-sub">AN INTEGER CATALOGUE</span></span></a>
-      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=be7d52495f76fdd7" download><span aria-hidden="true">↓</span> CSV data</a></nav>
+      <nav aria-label="Main navigation"><a href="#catalogue">Catalogue</a><a href="#method">Method &amp; sources</a><a class="download" href="solutions.csv?v=d67a31dfabcd79e2" download><span aria-hidden="true">↓</span> CSV data</a></nav>
     </div>
   </header>
   <main>
@@ -81,11 +81,11 @@
     </section>
     <section class="wrap campaign">
       <div class="section-head"><div><div class="eyebrow">SEARCH PROGRESS · 1,001–10,000</div><h2>Three search goals</h2><p id="run-info"></p></div>
-        <a class="secondary" href="triples.csv?v=eec2a6aca13c261b" download>↓ All recorded triples</a></div>
+        <a class="secondary" href="triples.csv?v=cc47dddecee78d3a" download>↓ All recorded triples</a></div>
       <div class="goals" id="goals"></div>
     </section>
     <section class="catalogue wrap" id="catalogue">
-      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>Coordinates are ordered by absolute value. The catalogue favors primitive triples. New V14 stages show certified minima. Inherited V13 cone stages can report unverified minima. Expand a triple count to see other representations.</p></div><a class="secondary" href="solutions.csv?v=be7d52495f76fdd7" download>↓ Download all 10,000 rows</a></div>
+      <div class="section-head"><div><div class="eyebrow">DATA EXPLORER</div><h2>The catalogue</h2><p>Coordinates are ordered by absolute value. The catalogue favors primitive triples. New V14 stages show certified minima. Inherited V13 cone stages can report unverified minima. Expand a triple count to see other representations.</p></div><a class="secondary" href="solutions.csv?v=d67a31dfabcd79e2" download>↓ Download all 10,000 rows</a></div>
       <div class="table-shell">
         <div class="controls">
           <div class="filter-tabs" role="group" aria-label="Filter by status">
@@ -97,7 +97,7 @@
           <div class="minimum-controls">
             <label>View <select id="view"><option value="">Catalogue</option><option value="any">Minimum · any solution</option><option value="primitive">Minimum · primitive only</option></select></label>
             <label id="verification" hidden>Show <select id="verified"><option value="">All results</option><option value="gap">Shorter solution possible</option><option value="done">Verified minima</option><option value="missing">No known triple</option></select></label>
-            <a href="coverage.csv?v=93cf7bbedd9346eb" download>↓ Search limits CSV</a>
+            <a href="coverage.csv?v=ed10ed79fcefd5fe" download>↓ Search limits CSV</a>
           </div>
           <div class="search-controls">
             <label class="search-box"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Find n or range (e.g. 1020)" aria-label="Search for target number or range" autocomplete="off"></label>
@@ -151,6 +151,6 @@
   </main>
   <footer class="footer"><div class="wrap footer-inner"><span>Three Cubes · Integer catalogue 1–10,000</span><a href="#catalogue">Back to catalogue ↑</a></div></footer>
   <a class="back-catalogue" href="#catalogue" id="back-catalogue" hidden>↑ Catalogue filters</a>
-  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=be7d52495f76fdd7" download>Download the complete CSV instead.</a></div></noscript>
+  <noscript><div class="noscript">JavaScript is required for the interactive table. <a href="solutions.csv?v=d67a31dfabcd79e2" download>Download the complete CSV instead.</a></div></noscript>
 </body>
 </html>
