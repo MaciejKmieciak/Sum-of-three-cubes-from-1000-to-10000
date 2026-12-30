@@ -4,7 +4,7 @@
 <title>Sums of three cubes · Maciej Kmieciak</title>
 <meta name="description" content="Explore verified integer triples, search bounds and minimum heights for the sum of three cubes from 1 to 10,000.">
 <link rel="stylesheet" href="style.css?5a7d14d5dd37e5f1">
-<script defer src="data.js?862bbb37d5adb80d"></script><script defer src="app.js?cadff59147a6d000"></script>
+<script defer src="data.js?a36cb68295392104"></script><script defer src="app.js?dea70465d5935496"></script>
 </head><body>
 <header><div class="wrap bar">
 <a class="brand" href="#"><span>∑</span> Three Cubes</a>
@@ -26,13 +26,15 @@
 <path d="M7 105h274M94 61h17m-8.5 -8.5v17m90 -8.5h17m-8.5 -8.5v17" stroke="#ad582d" stroke-width="2"/></svg>
 <i>x³ + y³ + z³ = n</i></div></section>
 <div id="totals"></div>
+<p class="muted">Totals and rankings exclude the 11 perfect cubes from 1,001 to 10,000. Select “11 perfect cubes” or enter an exact n to view their verified minima. Only triples attaining the overall or primitive minimum are retained for these cubes.</p>
 <details id="progress"><summary>Search progress &nbsp; · &nbsp; 1,001–10,000</summary><div id="goals"></div>
-<p>These figures include external results. The search program tracks its own queue independently.</p></details>
+<p>These figures cover 6,989 targets and include external results. The search program tracks its own queue independently.</p></details>
 <section id="catalogue">
 <div id="tabs"><button id="integers">Integers</button><button id="solutions">Solutions</button></div>
 <form id="filters">
 <div class="flex">
 <label>Find n<input id="find" placeholder="e.g. 2328" inputmode="numeric"></label>
+<label>Catalogue<select id="group"><option value="">Standard</option><option value="cubes">11 perfect cubes</option></select></label>
 <label>Range<select id="range"><option value="">1–10,000</option><option value="low">1–1,000</option><option value="high">1,001–10,000</option></select></label>
 <label class="int">Status<select id="status"><option value="">All statuses</option><option>Solved</option><option>Open</option><option>Impossible</option><option>Multiple</option><option>Discovery search active</option></select></label>
 <label class="int">Primitive solution<select id="known"><option value="">Any</option><option>Known</option><option>Only nonprimitive known</option></select></label>
@@ -60,7 +62,7 @@
 <p>Select a record to open its ranking. Only recorded triples enter the comparisons.</p><div id="ranks"></div></section>
 <section id="method"><small>Reading the catalogue</small><h2>Method &amp; sources</h2>
 <div class="methods">
-<article><h3>What counts as a solution?</h3>Each triple satisfies x³ + y³ + z³ = n in exact integer arithmetic. Permutations count once. A triple is primitive when gcd(|x|, |y|, |z|) = 1. Dividing by a common factor g yields a solution for n/g³. Cubes are 0 or ±1 modulo 9, so residues 4 and 5 are impossible.</article>
+<article><h3>What counts as a solution?</h3>Each triple satisfies x³ + y³ + z³ = n in exact integer arithmetic. Permutations count once. For n = 2k³, triples with a pair summing to 2k are represented by (1, 1, 0), (7, −6, 1), (11, 7, −6) and their positive integer multiples. A triple is primitive when gcd(|x|, |y|, |z|) = 1. Dividing by a common factor g yields a solution for n/g³. Cubes are 0 or ±1 modulo 9, so residues 4 and 5 are impossible.</article>
 <article><h3>Minimum height</h3>H = max(|x|, |y|, |z|). A check mark means that searches exclude every smaller height for that category. Exclusions are inclusive and rely on the recorded computations. A discovery can be verified while its minimum remains unknown. Open means no triple in this catalogue.</article>
 <article><h3>Boredom Index</h3>B = ln(H / min(|x|, |y|, |z|)). Smaller values mean more balanced magnitudes. Zero coordinates give an undefined score, shown as a dash and omitted from rankings. A lowest known score can change as new solutions arrive.</article>
 <article><h3>Search coverage</h3>Completed searches bound d = |x + y| and |z| with coordinates ordered by magnitude. Only established height exclusions enter the table. An unrestricted exclusion through H for g³m excludes solutions for m through ⌊H/g⌋. Combining primitive exclusions over every possible gcd also gives an overall bound.</article>
@@ -69,6 +71,7 @@
 </div></section>
 <section id="downloads"><small>CSV downloads</small><h2>Take the data</h2>
 <p>Import coordinates and heights as text to preserve every digit.</p>
-<div class="flex"><a href="solutions.csv?60881ab0e7419e26" download>↓ Solutions with sources</a><a href="coverage.csv?1f2b358eb8fe45f4" download>↓ Bounds &amp; minima</a><a href="triples.csv?121263a3fcce1afc" download>↓ Compact triples</a></div></section>
+<p>Downloads include the 11 perfect cubes. The solutions and bounds files mark them with minima_only = 1.</p>
+<div class="flex"><a href="solutions.csv?34fc6dd84f55ddae" download>↓ Solutions with sources</a><a href="coverage.csv?178b017eda9707dd" download>↓ Bounds &amp; minima</a><a href="triples.csv?9bc2188e828d618c" download>↓ Compact triples</a></div></section>
 </main><footer class="wrap bar"><span>Maciej Kmieciak · Sums of three cubes</span><a href="#">Back to top ↑</a></footer>
 </body></html>

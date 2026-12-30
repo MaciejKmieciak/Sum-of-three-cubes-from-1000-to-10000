@@ -1,4 +1,4 @@
-# Sums of three cubes · V16
+# Sums of three cubes · V16.3
 
 [Explore the catalogue](https://maciejkmieciak.github.io/Sum-of-three-cubes-from-1000-to-10000/) · [Project on GitHub](https://github.com/MaciejKmieciak/Sum-of-three-cubes-from-1000-to-10000/)
 
@@ -15,25 +15,25 @@ Use little-endian Linux, Python 3.10 or later, a C++17 compiler and GMP. Python 
 ```bash
 sudo apt update
 sudo apt install -y python3 g++ libgmp-dev unzip tmux
-unzip cubes16.zip
-cd cubes16
+unzip cubes16.3.zip
+cd cubes16.3
 python3 build.py
 ```
 
 Build on the machine that will run the search. V16 requires the new native library. Choose **one** of the following ways to initialize the campaign.
 
-### Continue a V14 or V15 search
+### Continue a V14, V15 or V16 search
 
 Stop the old runner with **Ctrl+C** and wait for `SAVED`. In the old directory, create a final backup with a new filename.
 
 ```bash
-python3 manage.py backup --zip "$HOME/before-v16.zip"
+python3 manage.py backup --zip "$HOME/before-v16.3.zip"
 ```
 
-If you used a custom data directory, include its `--data` option in that command. Back in the new `cubes16` directory, restore the backup.
+If you used a custom data directory, include its `--data` option in that command. Back in the new `cubes16.3` directory, restore the backup.
 
 ```bash
-python3 manage.py restore --zip "$HOME/before-v16.zip"
+python3 manage.py restore --zip "$HOME/before-v16.3.zip"
 python3 manage.py status
 ```
 
@@ -46,7 +46,13 @@ python3 manage.py restore --zip snapshot.zip
 python3 manage.py status
 ```
 
-The 30 December 2026 snapshot contains 270,299,954 completed segments. After propagation it has **8,669 distinct representations** for **6,876 integers**, 6,853 with primitive witnesses, 6,813 certified overall minima and 6,698 certified primitive minima. There are 124 unresolved targets. The archive for 1–1,000 has another 1,085 triples, for a combined 9,754. An unresolved target may have a solution outside the searched region.
+The bundled 30 December 2026 checkpoint contains 334,429,416 completed segments. Standard totals include 84,165 representations in the search range and 17,013 below it, for a combined 101,178. A further 19 minimum witnesses are stored separately in the same ledger for the 11 perfect cubes. There are 124 unresolved search targets.
+
+### Twice a cube
+
+For $n=2k^3$ from 1 to 10,000, check all three unordered coordinate pairs. If a pair sums to $2k$, retain only positive integer multiples of $(1,1,0)$, $(7,-6,1)$ and $(11,7,-6)$, representing 2, 128 and 1458 respectively. This leaves 22 rows across the whole catalogue. The rule includes rational parameters giving integral coordinates. All other representations of these targets remain eligible.
+
+V16.1 and later apply this rule on load before propagation, during native search, and when merging or scaling hits. Restore writes the cleaned ledger and regenerated CSV files to a fresh directory. Status is read-only. Backups include the cleaned ledger. Search bounds and unfinished jobs are preserved. Keep your original backup for access to omitted triples. Use the updated website builder to filter historical sources as well.
 
 ## How solutions travel between integers
 
@@ -67,7 +73,7 @@ For example, $(12,-6,0)$ solves 1,512. Its primitive form $(2,-1,0)$ solves 7. T
 | 1 | Certify the smallest overall height for represented targets | 3 → 4 |
 | 2 | Find a primitive triple where only nonprimitive ones are known | 3 → 4 |
 | 3 (default) | Find a first triple for each unresolved target | 4 |
-| 4 | Catalogue all representations for every target, subject to the cube convention | Continue to increasing heights |
+| 4 | Catalogue representations for 6,989 targets outside the 11 perfect cubes | Continue to increasing heights |
 
 For a short run that saves real progress, use
 
@@ -90,20 +96,27 @@ Workers reconsider priorities between slices. A discovery in mode 3 can return t
 
 ### How mode 4 advances
 
-Fresh targets start at height 100,000. Subsequent milestones double. V16 gives priority to the lowest outstanding milestone, then to unfinished stages and estimated yield per CPU time. A worker resumes an existing stage at its original bounds even if those bounds exceed the current milestone. Free workers may advance other targets while slower searches finish. The scheduler uses a heap and skips a separate calibration pass over all 7,000 targets.
+Fresh targets start at height 100,000. Subsequent milestones double. V16 gives priority to the lowest outstanding milestone, then to unfinished stages and estimated yield per CPU time. A worker resumes an existing stage at its original bounds even if those bounds exceed the current milestone. Free workers may advance other targets while slower searches finish. The scheduler uses a heap and skips a separate calibration pass over the 6,989 catalogue targets.
 
 Every completed segment retains its distinct verified hits, including primitive, nonprimitive, taller and tied solutions. Finding a triple never ends a mode 4 stage. Exhaustiveness applies through each target’s completed height. There is no finite claim of completeness over unbounded integers.
 
 ### Perfect cubes
 
-For the 11 cubes $n=k^3$ in this search, $(k,t,-t)$ is a solution for every integer $t$. V16 represents this infinite family with two rows.
+The 11 cubes from 11³ through 21³ retain only triples attaining the overall minimum or the primitive minimum. Each eligible tie counts once. Among cancelling pairs only (k,0,0) and (k,1,−1) are eligible, and each must qualify by height. The ten smaller cubes remain in the ordinary archive.
 
-| Representative | Meaning |
-|---|---|
-| $(k,0,0)$ | The zero-pair identity, with gcd $k$ |
-| $(k,1,-1)$ | A primitive witness at height $k$ |
+On load, exact enumeration through height k settles both minima because these two witnesses have height k. Migration first preserves eligible reductions to the small archive. The runner writes the cleaned ledger and regenerated CSV files under the campaign lock before dispatching workers. Restore and backup also apply this rule. Status leaves files untouched. Propagation cannot restore discarded triples. The immutable state.v4 base is preserved for compatibility. The active campaign.v14 ledger is authoritative.
 
-Every other member has height at least $k$. Keeping both witnesses preserves the minimum and primitive minimum questions. The same rule applies on import and during search. All solutions without a cancelling pair are retained. The main total includes these 22 rows. The second total excludes both representatives. The separate 1–1,000 archive preserves its historical rows. New propagation skips all other cancelling pairs.
+Mode 4 skips the 11 cubes, including fallback assignments. Existing rectangle bounds and pending cursors stay intact. The separate count shows the 19 retained witnesses. CSV files mark these targets with minima_only = 1.
+
+### In-place update from V16.2
+
+Stop the runner and wait for SAVED. Keep a backup made with V16.2 to preserve the old triples. In the V16.2 directory with the release ZIP present, run the following commands. The native engine is unchanged.
+
+```bash
+python3 manage.py backup --zip before-cleanup.zip
+unzip -jo cubes16.3.zip cubes16.3/campaign.py cubes16.3/run.py cubes16.3/README.md
+python3 run.py --mode 4 --workers 32
+```
 
 ## Monitor and resume
 

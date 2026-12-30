@@ -1,16 +1,15 @@
 """Small checkpoint-backed history in coordinator receipt order."""
 from datetime import datetime, timezone
-from campaign import H, best, TARGETS, family_label
+from campaign import H, best, TARGETS, MINIMA_ONLY
 
 def total(s):
-    return sum(len(r['hits']) for k,r in s['records'].items() if int(k) in TARGETS)
+    return sum(len(r['hits']) for k,r in s['records'].items() if int(k) in TARGETS and int(k) not in MINIMA_ONLY)
 
 def totals(s):
     count=total(s)
-    pairs=sum(bool(family_label(t)) for k in range(11,22)
-              for t in s['records'].get(str(k**3),{}).get('hits',[]))
+    cubes=sum(len(s['records'][str(n)]['hits']) for n in MINIMA_ONLY)
     small=sum(len(r['hits']) for k,r in s['records'].items() if int(k)<=1000)
-    return f'{count} (excluding cube families {count-pairs}) | 1-1000: {small} | combined: {count+small}'
+    return f'{count} | 1-1000: {small} | combined: {count+small} | separate (11 cubes): {cubes}'
 
 def remember(s,n,before,after,mode,source=None):
     if len(before['hits'])==len(after['hits']):

@@ -24,10 +24,12 @@ for(let n=1;n<=10000;n++){
   r.b=scores.length?Math.min(...scores):null;
   integers.push(r);
 }
-const targets=integers.filter(r=>r.a!=null), solved=targets.filter(r=>r.count);
+const cubes=new Set(catalogue.minimaOnly);
+const ordinary=r=>!cubes.has(r.n);
+const targets=integers.filter(r=>r.a!=null&&ordinary(r)), solved=targets.filter(r=>r.count);
 const high=targets.filter(r=>r.n>1000);
 $('totals').innerHTML=[[solved.length,'Represented'],[targets.length-solved.length,'Open'],
-  [10000-targets.length,'Impossible'],[solutions.length,'Distinct triples']].map(([v,k])=>
+  [integers.length-cubes.size-targets.length,'Impossible'],[targets.reduce((sum,r)=>sum+r.count,0),'Distinct triples']].map(([v,k])=>
   `<div><strong>${fmt(v)}</strong>${k}</div>`).join('');
 $('goals').innerHTML=[['Solution known','count'],['Minimum verified','minimum'],['Primitive known','ph'],['Primitive minimum verified','primitive']].map(([title,k])=>{
   const v=high.filter(r=>r[k]).length;
@@ -126,12 +128,14 @@ function refresh(){
   $('proofHelp').textContent='Comparing heights '+scope+'. '+($('proof').value==='Verified'?
     'All smaller heights have been excluded.':'The smallest known height still needs verification.');
   const f=Object.fromEntries([...$('filters').querySelectorAll('input,select')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value.trim().replaceAll(',','')]));
+  $('group').disabled=!!f.find;
   const valid=['lo','hi','find','minH','maxH'].every(k=>/^\d*$/.test(f[k])) &&
     ['minB','maxB'].every(k=>!f[k]||Number.isFinite(Number(f[k])));
   const low=valid&&f.minH?BigInt(f.minH):0n, top=valid&&f.maxH?BigInt(f.maxH):null;
   rows=(mode==='int'?integers:solutions).filter(r=>{
     if(!valid||f.find&&r.n!==+f.find||f.lo&&r.n<+f.lo||f.hi&&r.n>+f.hi||
        f.mod&&r.mod!==+f.mod||f.range==='low'&&r.n>1000||f.range==='high'&&r.n<=1000)return false;
+    if(!f.find && (f.group==='cubes' ? ordinary(r) : !ordinary(r)))return false;
     if(!minimumMatch(r,f))return false;
     if(mode==='int'){
       if(f.known==='Known'&&!r.ph)return false;

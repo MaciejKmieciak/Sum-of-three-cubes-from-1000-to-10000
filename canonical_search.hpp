@@ -16,7 +16,18 @@ bool finish_solution(U d,I z,W s,W t){
  if(bs_target&&bs_target->specialized&&(z>cr||z< -cr)){
   W u=z<0?-W(z):W(z);if(t<W(d)+2*u)return false;
  }
- found.push_back({(s+t)/2,(s-t)/2,z});return false;
+ // For n=2k^3 and a pair summing to 2k, the remaining coordinate
+ // determines that unordered pair. Keep the three witness scales only.
+ W x=(s+t)/2,y=(s-t)/2;
+ auto omit=[&](W pair_sum,W other){
+  if(pair_sum<2 || pair_sum>34 || pair_sum%2)return false;
+  W k=pair_sum/2;
+  return 2*k*k*k==n && other!=0 &&
+         !(k%4==0 && other==-6*(k/4)) &&
+         !(k%9==0 && other==-6*(k/9));
+ };
+ if(omit(s,z)||omit(x+z,y)||omit(y+z,x))return false;
+ found.push_back({x,y,z});return false;
 }
 struct Class9 {U offset;bs9::Bits chars;};
 // Add a coprime t-modulus to the current wheel by explicit CRT. We carry the

@@ -21,7 +21,7 @@ def calibrate(n):
     except InterruptedError:return None
 
 def work(n,r,m):
-    require(eligible(r,m),f'Ineligible assignment: {n} mode {m}')
+    require(eligible(n,r,m),f'Ineligible assignment: {n} mode {m}')
     end_time=time.monotonic()+1
     fresh=not r['goal']
     if fresh:
@@ -55,7 +55,7 @@ def work(n,r,m):
         if end==last:r['extra'].pop(0)
         else:r['extra'][0][2]=end+1
         blocks+=1
-        if not eligible(r,m) or kernel.flag.value or time.monotonic()>=end_time:
+        if not eligible(n,r,m) or kernel.flag.value or time.monotonic()>=end_time:
             r['clock']['seconds']+=time.process_time()-cpu
             return n,r,blocks
     while True:
@@ -81,7 +81,7 @@ def work(n,r,m):
                 paused=r.pop('paused14',None)
                 if paused and r['first']:r.update(paused)
             break
-        if not eligible(r,m) or time.monotonic()>=end_time or kernel.flag.value:break
+        if not eligible(n,r,m) or time.monotonic()>=end_time or kernel.flag.value:break
     if 'clock' in r:r['clock']['seconds']+=time.process_time()-cpu
     return n,r,blocks
 
@@ -118,7 +118,7 @@ def run(s,args):
         r=rec[str(n)]
         for queue in waiting.values():queue.discard(n)
         for mode in order:
-            if eligible(r,mode):
+            if eligible(n,r,mode):
                 if mode==4:heapq.heappush(catalogue,catalogue_key(n,r))
                 waiting[mode].add(n)
                 return
@@ -253,7 +253,7 @@ def run(s,args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mode',type=int,choices=(1,2,3,4),default=3,
-        help='1 certify overall minima, 2 find missing primitives, 3 first hits, 4 exhaustive catalogue')
+        help='1 certify overall minima, 2 find missing primitives, 3 first hits, 4 exhaustive catalogue excluding perfect cubes')
     p.add_argument('--data',type=Path,default=DEFAULT)
     p.add_argument('--workers',type=int,default=1)
     p.add_argument('--seconds',type=float,default=0)
@@ -262,4 +262,7 @@ if __name__=='__main__':
     require(a.workers>=1 and a.seconds>=0 and a.interval>0,'Invalid run options')
     with lock(a.data):
         s=read(a.data)
+        # Commit migration under the campaign lock before dispatching workers.
+        save(a.data,s)
+        export(a.data,s)
         run(s,a)

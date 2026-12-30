@@ -5,6 +5,7 @@ from state import (ROOT,DEFAULT,TARGETS,encode,decode,atomic,verified,require,he
 from kernel import LIMIT,cube_root
 import gzip
 FILE='campaign.v14'
+MINIMA_ONLY=frozenset(k**3 for k in range(11,22))
 def H(t):return max(map(abs,t))
 def canon(t):return sorted(t,key=lambda x:(-abs(x),-x))
 def sync_first(r):
@@ -21,22 +22,67 @@ def family_label(t):
             return {0:'zero pair',1:'primitive pair'}.get(abs(a),'omitted')
     return ''
 
-def excluded(t):
-    return family_label(t)=='omitted'
+DOUBLE = {2*k**3:k for k in range(1,18)}
+WITNESSES = ((2,(1,1,0)),(128,(7,-6,1)),(1458,(11,7,-6)))
+
+def omitted_double(n,t):
+    k=DOUBLE.get(n)
+    if not k or sum(t)-2*k not in t:return False
+    g=math.gcd(*t)
+    return (n//g**3,tuple(canon(v//g for v in t))) not in WITNESSES
+
+def excluded(n,t):
+    if n in MINIMA_ONLY:return tuple(canon(t)) not in CUBE_MINIMA[n]
+    return family_label(t)=='omitted' or omitted_double(n,t)
+
+def normalize_doubles(records):
+    # Seed before reconciliation so even partial old catalogues get all scales.
+    for n in DOUBLE:
+        r=records[str(n)]
+        r['hits']=[t for t in r['hits'] if not omitted_double(n,t)]
+        sync_first(r)
+    for n,t in WITNESSES:
+        store(records[str(n)],n,t)
+
+
+def cube_minima(k):
+    # The two standard cancelling witnesses bound both minima by k.
+    # Include the boundary to recover every eligible tie even on old ledgers.
+    roots={x**3:x for x in range(-k,k+1)}
+    hits=set()
+    for a,x in roots.items():
+        for b,y in roots.items():
+            if x>y:continue
+            z=roots.get(k**3-a-b)
+            if z is None or y>z:continue
+            t=tuple(canon((x,y,z)))
+            if family_label(t)!='omitted':hits.add(t)
+    h=min(map(H,hits))
+    p=min(H(t) for t in hits if math.gcd(*t)==1)
+    return frozenset(t for t in hits if H(t)==h or
+                     (H(t)==p and math.gcd(*t)==1))
+
+CUBE_MINIMA={k**3:cube_minima(k) for k in range(11,22)}
 
 def normalize_cubes(s):
-    for k in range(11,22):
-        n=k**3
-        r=s['records'][str(n)]
-        r['hits']=[t for t in r['hits'] if not excluded(t)]
-        store(r,n,(k,0,0))
-        store(r,n,(k,1,-1))
-        complete(n,r)
+    records=s['records']
+    # Preserve reductions to the small archive before retiring older rows.
+    legacy=((n,t) for n in MINIMA_ONLY for t in records[str(n)]['hits']
+            if family_label(t)!='omitted' and tuple(t) not in CUBE_MINIMA[n])
+    records.update(propagated(records,legacy))
+    for n,witnesses in CUBE_MINIMA.items():
+        r=records[str(n)]
+        r['hits']=[]
+        store_batch(r,n,witnesses)
+        for key in ('a','p'):
+            r[key]=H(best(r,key))-1
+        sync_first(r)
+    normalize_doubles(records)
     return reconcile(s)
 
 def store(r,n,t):
     verified(n,t)
-    if excluded(t):return
+    if excluded(n,t):return
     t=canon(t)
     require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),f'Conflicting exclusion for {n}: {t}')
     if t not in r['hits']:
@@ -62,7 +108,8 @@ def certified(r,k='a'):
     t=best(r,k)
     return t is not None and H(t)==r[k]+1
 
-def eligible(r,m):
+def eligible(n,r,m):
+    if m==4 and n in MINIMA_ONLY:return False
     if m==4:return bool(r['goal']) or not r.get('catalogue_complete',False)
     if m==3:return not r['hits']
     if not r['hits']:return False
@@ -81,6 +128,10 @@ def seed(raw):
     for k,v in old['pending'].items():
         r=records[k]
         if height(*v['done'],int(k))>height(*r['done'],int(k)):r['done']=v['done']
+    normalize_doubles(records)
+    for n,rows in CUBE_MINIMA.items():
+        store_batch(records[str(n)],n,rows)
+    records.update(propagated(records,WITNESSES))
     for k,r in records.items():
         r['first']=not r['hits']
         r['discovery']=r['first']
@@ -138,7 +189,7 @@ def goal(n,r,m):
     return [lo,max(z,h)]
 
 def active(s,m):
-    return [int(k) for k,r in s['records'].items() if int(k) in TARGETS and eligible(r,m)]
+    return [int(k) for k,r in s['records'].items() if int(k) in TARGETS and eligible(int(k),r,m)]
 
 def counts(s):
     return {i:len(active(s,i)) for i in [1,2,3,4]}
@@ -147,19 +198,19 @@ def export(folder,s):
     import io
     for filename,scope in [('all_solutions.csv',TARGETS),('small_solutions.csv',set(range(1,1001)))]:
         buf=io.StringIO()
-        w=csv.writer(buf);w.writerow(['n','x','y','z','height','primitive','certified_minimum','certified_primitive_minimum','provisional','cube_family'])
+        w=csv.writer(buf);w.writerow(['n','x','y','z','height','primitive','certified_minimum','certified_primitive_minimum','provisional','cube_family','minima_only'])
         for n in sorted(scope.intersection(map(int,s['records']))):
             r=s['records'][str(n)]
             for t in r['hits']:
                 p=math.gcd(*t)==1
-                w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(not certified(r)),family_label(t)])
+                w.writerow([n,*t,H(t),int(p),int(H(t)==r['a']+1),int(p and H(t)==r['p']+1),int(not certified(r)),family_label(t),int(n in MINIMA_ONLY)])
         atomic(folder/filename,buf.getvalue().encode())
     buf=io.StringIO()
     w=csv.writer(buf)
-    w.writerow(['n','completed_D','completed_Z','complete_height','stored_triples'])
+    w.writerow(['n','completed_D','completed_Z','complete_height','stored_triples','minima_only'])
     for n in sorted(TARGETS.intersection(map(int,s['records']))):
         r=s['records'][str(n)]
-        w.writerow([n,*r['done'],height(*r['done'],n),len(r['hits'])])
+        w.writerow([n,*r['done'],height(*r['done'],n),len(r['hits']),int(n in MINIMA_ONLY)])
     atomic(folder/'catalogue.csv',buf.getvalue().encode())
 
 def upgrade(s,raw):
@@ -204,7 +255,7 @@ def store_batch(r,n,hits):
     for t in hits:
         verified(n,t)
         t=tuple(canon(t))
-        if excluded(t):continue
+        if excluded(n,t):continue
         require(H(t)>r['a'] and (math.gcd(*t)>1 or H(t)>r['p']),f'Conflicting exclusion for {n}: {t}')
         known.add(t)
     r['hits']=[list(t) for t in sorted(known,key=lambda t:(H(t),t))]
@@ -212,6 +263,7 @@ def store_batch(r,n,hits):
 
 def relatives(n,t):
     """Enumerate the complete scale family, including non-divisor siblings."""
+    if omitted_double(n,t):return
     g=math.gcd(*t)
     if g==1 and n>1250:return
     base=n//(g**3)
@@ -219,7 +271,7 @@ def relatives(n,t):
     for k in range(1,cube_root(10000//base)+1):
         if k==g:continue
         triple=(x*k,y*k,z*k)
-        if not excluded(triple):
+        if not excluded(base*k**3,triple):
             yield base*k**3,triple
 
 def propagated(records,sources):
