@@ -2080,7 +2080,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 2673,solved,74,39,3.4103559731,0,12,9,6,12,11,yes,,,"Exhaustive enumeration to 100,000",17,-12,-8,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 2674,solved,23,23,1.0212135523,0,11,10,7,11,10,yes,,,"Exhaustive enumeration to 100,000",11,10,7,11,10,yes,,,"Exhaustive enumeration to 100,000",0
 2675,solved,20,20,0.82308127815,0,19,-17,9,19,18,yes,,,"Exhaustive enumeration to 100,000",19,-17,9,19,18,yes,,,"Exhaustive enumeration to 100,000",0
-2676,open,0,0,0.0419416058508682,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-25-15-29.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-25-15-29.zip / v4 done,0
+2676,open,0,0,0.0419416058508682,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 2679,solved,5,5,0.20818952049,0,14,-4,-1,14,13,yes,,,"Exhaustive enumeration to 100,000",14,-4,-1,14,13,yes,,,"Exhaustive enumeration to 100,000",0
 2680,solved,26,10,1.3997817499,0,14,-4,0,14,13,yes,,,"Exhaustive enumeration to 100,000",26,-25,9,26,25,yes,,,"Exhaustive enumeration to 100,000",0
 2681,solved,18,18,0.86272047915,0,14,-4,1,14,13,yes,,,"Exhaustive enumeration to 100,000",14,-4,1,14,13,yes,,,"Exhaustive enumeration to 100,000",0
@@ -2178,7 +2178,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 2799,solved,31,31,1.3036507924,0,13,11,-9,13,12,yes,,,"Exhaustive enumeration to 100,000",13,11,-9,13,12,yes,,,"Exhaustive enumeration to 100,000",0
 2800,solved,49,27,2.3053527583,0,12,9,7,12,11,yes,,,"Exhaustive enumeration to 100,000",12,9,7,12,11,yes,,,"Exhaustive enumeration to 100,000",0
 2801,solved,26,26,1.2340262272,0,13,9,-5,13,12,yes,,,"Exhaustive enumeration to 100,000",13,9,-5,13,12,yes,,,"Exhaustive enumeration to 100,000",0
-2802,open,0,0,0.0434331698133326,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-25-15-29.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-25-15-29.zip / v4 done,0
+2802,open,0,0,0.0434331698133326,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 2805,solved,4,4,0.11147975815,0,14,5,-4,14,13,yes,,,"Exhaustive enumeration to 100,000",14,5,-4,14,13,yes,,,"Exhaustive enumeration to 100,000",0
 2806,solved,17,17,0.75900511106,0,-27,26,17,27,26,yes,,,"Exhaustive enumeration to 100,000",-27,26,17,27,26,yes,,,"Exhaustive enumeration to 100,000",0
 2807,solved,16,16,1.2440398991,0,14,4,-1,14,13,yes,,,"Exhaustive enumeration to 100,000",14,4,-1,14,13,yes,,,"Exhaustive enumeration to 100,000",0
@@ -2662,7 +2662,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 3421,solved,10,10,0.46129371484,0,21,-18,-2,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-18,-2,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 3422,solved,9,9,0.4929867064,0,-137,136,39,137,136,yes,,,"Exhaustive enumeration to 100,000",-137,136,39,137,136,yes,,,"Exhaustive enumeration to 100,000",0
 3423,solved,4,4,0.13951454079,0,-178016,178015,4564,178016,178015,yes,,,V14 complete search,-178016,178015,4564,178016,178015,yes,,,V14 complete search,0
-3426,open,0,0,0.0485177870364767,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-27-01-34.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-27-01-34.zip / v4 done,0
+3426,open,0,0,0.0485177870364767,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 3427,solved,12,12,0.62618259692,0,83,-72,-58,83,82,yes,,,"Exhaustive enumeration to 100,000",83,-72,-58,83,82,yes,,,"Exhaustive enumeration to 100,000",0
 3428,solved,3,3,0.37496827183,0,21,-18,-1,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-18,-1,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 3429,solved,35,17,1.8475052046,0,12,12,-3,12,11,yes,,,"Exhaustive enumeration to 100,000",69,-68,-22,69,68,yes,,,"Exhaustive enumeration to 100,000",0
@@ -3039,7 +3039,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 3906,solved,20,20,0.86102848086,0,23,-21,10,23,22,yes,,,"Exhaustive enumeration to 100,000",23,-21,10,23,22,yes,,,"Exhaustive enumeration to 100,000",0
 3907,solved,46,46,2.2298956393,0,16,-6,3,16,15,yes,,,"Exhaustive enumeration to 100,000",16,-6,3,16,15,yes,,,"Exhaustive enumeration to 100,000",0
 3908,solved,13,13,0.4043601328,0,190,-189,-47,190,189,yes,,,"Exhaustive enumeration to 100,000",190,-189,-47,190,189,yes,,,"Exhaustive enumeration to 100,000",0
-3909,open,0,0,0.0538498106029641,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-30-14-17.zip / v4,,,,,6505965593967,no,6505965593968,,backup-2026-12-30-14-17.zip / v4,0
+3909,open,0,0,0.0538498106029641,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 3912,solved,23,12,1.0023046363,0,17,-10,-1,17,16,yes,,,"Exhaustive enumeration to 100,000",17,-10,-1,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 3913,solved,11,11,0.41952617155,0,17,-10,0,17,16,yes,,,"Exhaustive enumeration to 100,000",17,-10,0,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 3914,solved,100,100,4.3003364876,0,15,8,3,15,14,yes,,,"Exhaustive enumeration to 100,000",15,8,3,15,14,yes,,,"Exhaustive enumeration to 100,000",0
@@ -3327,7 +3327,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 4276,solved,63,63,2.5139881536,0,17,-8,-5,17,16,yes,,,"Exhaustive enumeration to 100,000",17,-8,-5,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 4277,solved,3,3,0.25394108832,0,39,-35,-23,39,38,yes,,,"Exhaustive enumeration to 100,000",39,-35,-23,39,38,yes,,,"Exhaustive enumeration to 100,000",0
 4278,solved,13,13,0.56039150043,0,-62,61,25,62,61,yes,,,"Exhaustive enumeration to 100,000",-62,61,25,62,61,yes,,,"Exhaustive enumeration to 100,000",0
-4281,open,0,0,0.0578746385407524,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-30-14-17.zip / v4,,,,,6505965593967,no,6505965593968,,backup-2026-12-30-14-17.zip / v4,0
+4281,open,0,0,0.0578746385407524,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 4282,solved,9,9,0.43599716881,0,17,-15,14,17,16,yes,,,"Exhaustive enumeration to 100,000",17,-15,14,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 4283,solved,34,34,1.8445621104,0,32,-29,-16,32,31,yes,,,"Exhaustive enumeration to 100,000",32,-29,-16,32,31,yes,,,"Exhaustive enumeration to 100,000",0
 4284,solved,17,17,0.74010987373,0,21,-17,-4,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-17,-4,21,20,yes,,,"Exhaustive enumeration to 100,000",0
@@ -3740,7 +3740,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 4807,solved,15,15,0.59427956589,0,-98,87,66,98,97,yes,,,"Exhaustive enumeration to 100,000",-98,87,66,98,97,yes,,,"Exhaustive enumeration to 100,000",0
 4808,solved,40,19,1.9135091919,0,18,-8,-8,18,17,yes,,,"Exhaustive enumeration to 100,000",30,-29,13,30,29,yes,,,"Exhaustive enumeration to 100,000",0
 4809,solved,5,5,0.38448352022,0,-32,28,25,32,31,yes,,,"Exhaustive enumeration to 100,000",-32,28,25,32,31,yes,,,"Exhaustive enumeration to 100,000",0
-4812,open,0,0,0.0413664301855644,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,0
+4812,open,0,0,0.0413664301855644,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 4813,solved,9,9,0.19649685984,0,-2536,2357,1476,2536,2535,yes,,,"Exhaustive enumeration to 100,000",-2536,2357,1476,2536,2535,yes,,,"Exhaustive enumeration to 100,000",0
 4814,solved,7,7,0.33550560993,0,-39,38,21,39,38,yes,,,"Exhaustive enumeration to 100,000",-39,38,21,39,38,yes,,,"Exhaustive enumeration to 100,000",0
 4815,solved,76,76,3.6085079174,0,14,12,7,14,13,yes,,,"Exhaustive enumeration to 100,000",14,12,7,14,13,yes,,,"Exhaustive enumeration to 100,000",0
@@ -4034,7 +4034,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 5185,solved,6,6,0.36100482407,0,19,-11,-7,19,18,yes,,,"Exhaustive enumeration to 100,000",19,-11,-7,19,18,yes,,,"Exhaustive enumeration to 100,000",0
 5186,solved,35,35,1.7824120777,0,21,-14,-11,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-14,-11,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 5187,solved,6,6,0.22727726468,0,247,-245,-71,247,246,yes,,,"Exhaustive enumeration to 100,000",247,-245,-71,247,246,yes,,,"Exhaustive enumeration to 100,000",0
-5190,open,0,0,0.040624614027812,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,0
+5190,open,0,0,0.040624614027812,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 5191,solved,5,5,0.25437192149,0,-51,41,41,51,50,yes,,,"Exhaustive enumeration to 100,000",-51,41,41,51,50,yes,,,"Exhaustive enumeration to 100,000",0
 5192,solved,40,15,1.6581963919,0,17,7,-4,17,16,yes,,,"Exhaustive enumeration to 100,000",17,7,-4,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 5193,solved,39,39,1.7744639659,0,17,6,4,17,16,yes,,,"Exhaustive enumeration to 100,000",17,6,4,17,16,yes,,,"Exhaustive enumeration to 100,000",0
@@ -4468,7 +4468,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 5743,solved,16,16,0.68930362554,0,16,15,-12,16,15,yes,,,"Exhaustive enumeration to 100,000",16,15,-12,16,15,yes,,,"Exhaustive enumeration to 100,000",0
 5744,solved,4,2,0.23777725033,0,19,-11,6,19,18,yes,,,"Exhaustive enumeration to 100,000",19,-11,6,19,18,yes,,,"Exhaustive enumeration to 100,000",0
 5745,solved,10,10,0.24344202334,0,31,-29,7,31,30,yes,,,"Exhaustive enumeration to 100,000",31,-29,7,31,30,yes,,,"Exhaustive enumeration to 100,000",0
-5748,open,0,0,0.115488469313675,0,,,,,13011931187929,no,13011931187930,,backup-2026-12-27-01-34.zip / v4 done,,,,,13011931187929,no,13011931187930,,backup-2026-12-27-01-34.zip / v4 done,0
+5748,open,0,0,0.115488469313675,0,,,,,26023862375859,no,26023862375860,,Campaign search,,,,,26023862375859,no,26023862375860,,Campaign search,0
 5749,solved,4,4,0.21389987707,0,2669,-2628,-952,2669,2668,yes,,,"Exhaustive enumeration to 100,000",2669,-2628,-952,2669,2668,yes,,,"Exhaustive enumeration to 100,000",0
 5750,solved,19,10,0.94164424678,0,15,15,-10,15,14,yes,,,"Exhaustive enumeration to 100,000",-47,44,29,47,46,yes,,,"Exhaustive enumeration to 100,000",0
 5751,solved,20,15,1.0208229657,0,783,-638,-604,783,782,yes,,,"Exhaustive enumeration to 100,000",783,-638,-604,783,782,yes,,,"Exhaustive enumeration to 100,000",0
@@ -4579,7 +4579,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 5886,solved,33,21,1.5365243888,0,17,10,-3,17,16,yes,,,"Exhaustive enumeration to 100,000",17,10,-3,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 5887,solved,23,23,0.88187279971,0,21,-15,1,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-15,1,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 5888,solved,52,12,2.598464694,0,16,12,4,16,15,yes,,,"Exhaustive enumeration to 100,000",4692,-4085,-3275,4692,4691,yes,,,"Exhaustive enumeration to 100,000",0
-5889,open,0,0,0.167995128504093,0,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,0
+5889,open,0,0,0.167995128504093,0,,,,,26023862375859,no,26023862375860,,Campaign search,,,,,26023862375859,no,26023862375860,,Campaign search,0
 5892,solved,1,1,0.063796242001,0,-345289,345197,32042,345289,345288,yes,,,V14 complete search,-345289,345197,32042,345289,345288,yes,,,V14 complete search,0
 5893,solved,27,27,1.0505893455,0,18,5,-4,18,17,yes,,,"Exhaustive enumeration to 100,000",18,5,-4,18,17,yes,,,"Exhaustive enumeration to 100,000",0
 5894,solved,33,33,1.5698667381,0,21,-16,9,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-16,9,21,20,yes,,,"Exhaustive enumeration to 100,000",0
@@ -4614,7 +4614,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 5931,solved,10,10,0.34236617183,0,28,-24,-13,28,27,yes,,,"Exhaustive enumeration to 100,000",28,-24,-13,28,27,yes,,,"Exhaustive enumeration to 100,000",0
 5932,solved,4,4,0.25377298678,0,-382044,328183,273309,382044,382043,yes,,,V14 complete search,-382044,328183,273309,382044,382043,yes,,,V14 complete search,0
 5933,solved,9,9,0.39828317572,0,45,-44,-2,45,44,yes,,,"Exhaustive enumeration to 100,000",45,-44,-2,45,44,yes,,,"Exhaustive enumeration to 100,000",0
-5934,open,0,0,0.0372157493360462,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-27-01-34.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-27-01-34.zip / v4 done,0
+5934,open,0,0,0.0372157493360462,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 5937,solved,6,6,0.33066898385,0,17,8,8,17,16,yes,,,"Exhaustive enumeration to 100,000",17,8,8,17,16,yes,,,"Exhaustive enumeration to 100,000",0
 5938,solved,2,2,0.14086274287,0,35,-33,-10,35,34,yes,,,"Exhaustive enumeration to 100,000",35,-33,-10,35,34,yes,,,"Exhaustive enumeration to 100,000",0
 5939,solved,14,14,0.63443050217,0,16,11,8,16,15,yes,,,"Exhaustive enumeration to 100,000",16,11,8,16,15,yes,,,"Exhaustive enumeration to 100,000",0
@@ -5391,7 +5391,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 6930,solved,18,18,0.96940668899,0,21,-11,-10,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-11,-10,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 6931,solved,29,29,1.4841934925,0,19,4,2,19,18,yes,,,"Exhaustive enumeration to 100,000",19,4,2,19,18,yes,,,"Exhaustive enumeration to 100,000",0
 6932,solved,1,1,0.11153722998,0,49,-48,-5,49,48,yes,,,"Exhaustive enumeration to 100,000",49,-48,-5,49,48,yes,,,"Exhaustive enumeration to 100,000",0
-6933,open,0,0,0.0488585356089525,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,0
+6933,open,0,0,0.0488585356089525,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 6936,solved,12,3,0.5180350175,0,20,-10,-4,20,19,yes,,,"Exhaustive enumeration to 100,000",-484873,415244,348689,484873,484872,yes,,,Campaign search,0
 6937,solved,10,10,0.59528523054,0,35,-33,-1,35,34,yes,,,"Exhaustive enumeration to 100,000",35,-33,-1,35,34,yes,,,"Exhaustive enumeration to 100,000",0
 6938,solved,23,23,1.1775823982,0,24,-19,-3,24,23,yes,,,"Exhaustive enumeration to 100,000",24,-19,-3,24,23,yes,,,"Exhaustive enumeration to 100,000",0
@@ -5587,7 +5587,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 7182,solved,10,10,0.69371894805,0,28,-27,17,28,27,yes,,,"Exhaustive enumeration to 100,000",28,-27,17,28,27,yes,,,"Exhaustive enumeration to 100,000",0
 7183,solved,51,51,2.1580321149,0,16,14,7,16,15,yes,,,"Exhaustive enumeration to 100,000",16,14,7,16,15,yes,,,"Exhaustive enumeration to 100,000",0
 7184,solved,13,4,0.73062775573,0,18,16,-14,18,17,yes,,,"Exhaustive enumeration to 100,000",64,-63,-17,64,63,yes,,,"Exhaustive enumeration to 100,000",0
-7185,open,0,0,0.0479921378613137,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,0
+7185,open,0,0,0.0479921378613137,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 7188,solved,9,9,0.36586086263,0,-589,569,272,589,588,yes,,,"Exhaustive enumeration to 100,000",-589,569,272,589,588,yes,,,"Exhaustive enumeration to 100,000",0
 7189,solved,9,9,0.56426515822,0,21,-13,5,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-13,5,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 7190,solved,85,85,3.1459706278,0,18,11,3,18,17,yes,,,"Exhaustive enumeration to 100,000",18,11,3,18,17,yes,,,"Exhaustive enumeration to 100,000",0
@@ -6770,7 +6770,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 8703,solved,16,16,0.88043430298,0,-56,50,39,56,55,yes,,,"Exhaustive enumeration to 100,000",-56,50,39,56,55,yes,,,"Exhaustive enumeration to 100,000",0
 8704,solved,15,2,1.0714246706,0,16,16,8,16,15,yes,,,"Exhaustive enumeration to 100,000",17824,-17659,-5381,17824,17823,yes,,,"Exhaustive enumeration to 100,000",0
 8705,solved,5,5,0.39708259706,0,129538,-122648,-69015,129538,129537,yes,,,V14 complete search,129538,-122648,-69015,129538,129537,yes,,,V14 complete search,0
-8706,open,0,0,0.0365176187143305,0,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,,,,,6505965593967,no,6505965593968,,backup-2026-12-26-13-35.zip / v4 done,0
+8706,open,0,0,0.0365176187143305,0,,,,,13011931187934,no,13011931187935,,Campaign search,,,,,13011931187934,no,13011931187935,,Campaign search,0
 8709,solved,23,23,0.85730861595,0,-25,23,23,25,24,yes,,,"Exhaustive enumeration to 100,000",-25,23,23,25,24,yes,,,"Exhaustive enumeration to 100,000",0
 8710,solved,1,1,0.14100997387,0,-235375143,227688269,107327402,235375143,235375142,yes,,,V14 complete search,-235375143,227688269,107327402,235375143,235375142,yes,,,V14 complete search,0
 8711,solved,17,17,0.87429151341,0,23,-12,-12,23,22,yes,,,"Exhaustive enumeration to 100,000",23,-12,-12,23,22,yes,,,"Exhaustive enumeration to 100,000",0
@@ -7085,7 +7085,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 9108,solved,56,56,2.9672085964,0,23,-12,-11,23,22,yes,,,"Exhaustive enumeration to 100,000",23,-12,-11,23,22,yes,,,"Exhaustive enumeration to 100,000",0
 9109,solved,15,15,0.56953077815,0,21,-6,4,21,20,yes,,,"Exhaustive enumeration to 100,000",21,-6,4,21,20,yes,,,"Exhaustive enumeration to 100,000",0
 9110,solved,5,5,0.23455870676,0,22,-17,15,22,21,yes,,,"Exhaustive enumeration to 100,000",22,-17,15,22,21,yes,,,"Exhaustive enumeration to 100,000",0
-9111,open,0,0,0.0586904393975455,0,,,,,6505965593972,no,6505965593973,,Campaign search,,,,,6505965593972,no,6505965593973,,Campaign search,0
+9111,open,0,0,0.0586904393975455,0,,,,,13011931187944,no,13011931187945,,Campaign search,,,,,13011931187944,no,13011931187945,,Campaign search,0
 9114,solved,2,2,0.21069637504,0,347,-316,-217,347,346,yes,,,"Exhaustive enumeration to 100,000",347,-316,-217,347,346,yes,,,"Exhaustive enumeration to 100,000",0
 9115,solved,22,22,0.95605356733,0,20,11,-6,20,19,yes,,,"Exhaustive enumeration to 100,000",20,11,-6,20,19,yes,,,"Exhaustive enumeration to 100,000",0
 9116,solved,4,4,0.33660849453,0,56,-55,-5,56,55,yes,,,"Exhaustive enumeration to 100,000",56,-55,-5,56,55,yes,,,"Exhaustive enumeration to 100,000",0
@@ -7657,7 +7657,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 9844,solved,2,2,0.1524867233,0,-9818197861,9818034417,361561508,9818197861,9818197860,yes,,,V14 complete search,-9818197861,9818034417,361561508,9818197861,9818197860,yes,,,V14 complete search,0
 9845,solved,9,9,0.43090775343,0,23,-13,-5,23,22,yes,,,"Exhaustive enumeration to 100,000",23,-13,-5,23,22,yes,,,"Exhaustive enumeration to 100,000",0
 9846,solved,17,17,0.67592064589,0,59,-53,-36,59,58,yes,,,"Exhaustive enumeration to 100,000",59,-53,-36,59,58,yes,,,"Exhaustive enumeration to 100,000",0
-9847,open,0,0,0.25005349739879,0,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,0
+9847,open,0,0,0.25005349739879,0,,,,,26023862375859,no,26023862375860,,Campaign search,,,,,26023862375859,no,26023862375860,,Campaign search,0
 9848,solved,43,13,1.8953879934,0,51,-50,13,51,50,yes,,,"Exhaustive enumeration to 100,000",51,-50,13,51,50,yes,,,"Exhaustive enumeration to 100,000",0
 9849,solved,10,10,0.37044800352,0,28,-23,4,28,27,yes,,,"Exhaustive enumeration to 100,000",28,-23,4,28,27,yes,,,"Exhaustive enumeration to 100,000",0
 9852,solved,1,1,0.058958926681,0,20082134,-17063581,-14628871,20082134,20082133,yes,,,V14 complete search,20082134,-17063581,-14628871,20082134,20082133,yes,,,V14 complete search,0
@@ -7681,7 +7681,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 9874,solved,9,9,0.59730565282,0,3946,-3767,-1999,3946,3945,yes,,,"Exhaustive enumeration to 100,000",3946,-3767,-1999,3946,3945,yes,,,"Exhaustive enumeration to 100,000",0
 9875,solved,7,2,0.5123165935,0,175,-165,-95,175,174,yes,,,"Exhaustive enumeration to 100,000",2170,-2088,-1037,2170,2169,yes,,,"Exhaustive enumeration to 100,000",0
 9876,solved,7,7,0.17202962937,0,-356,355,73,356,355,yes,,,"Exhaustive enumeration to 100,000",-356,355,73,356,355,yes,,,"Exhaustive enumeration to 100,000",0
-9879,open,0,0,0.174886695935218,0,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,0
+9879,open,0,0,0.174886695935218,0,,,,,26023862375859,no,26023862375860,,Campaign search,,,,,26023862375859,no,26023862375860,,Campaign search,0
 9880,solved,5,1,0.31120945796,0,829280,-704938,-603672,829280,829279,yes,,,V14 complete search,-1627891,1595451,632300,1627891,1627890,yes,,,Campaign search,0
 9881,solved,16,16,1.1790417002,0,48,-46,-15,48,47,yes,,,"Exhaustive enumeration to 100,000",48,-46,-15,48,47,yes,,,"Exhaustive enumeration to 100,000",0
 9882,solved,10,9,0.35718077355,0,31,-22,-21,31,30,yes,,,"Exhaustive enumeration to 100,000",31,-22,-21,31,30,yes,,,"Exhaustive enumeration to 100,000",0
@@ -7743,7 +7743,7 @@ n,status,count,primitive_count,rho,discovery_pending,any_x,any_y,any_z,any_best_
 9954,solved,10,10,0.59581605358,0,47,-45,-14,47,46,yes,,,"Exhaustive enumeration to 100,000",47,-45,-14,47,46,yes,,,"Exhaustive enumeration to 100,000",0
 9955,solved,51,51,2.5940725545,0,18,16,3,18,17,yes,,,"Exhaustive enumeration to 100,000",18,16,3,18,17,yes,,,"Exhaustive enumeration to 100,000",0
 9956,solved,4,4,0.22160573617,0,24795,-24038,-11063,24795,24794,yes,,,"Exhaustive enumeration to 100,000",24795,-24038,-11063,24795,24794,yes,,,"Exhaustive enumeration to 100,000",0
-9957,open,0,0,0.157258931075824,0,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,,,,,13011931187929,no,13011931187930,,backup-2026-12-26-13-35.zip / v4 done,0
+9957,open,0,0,0.157258931075824,0,,,,,26023862375859,no,26023862375860,,Campaign search,,,,,26023862375859,no,26023862375860,,Campaign search,0
 9960,solved,11,3,0.39301004633,0,-784,728,458,784,783,yes,,,"Exhaustive enumeration to 100,000",-64678,62831,28241,64678,64677,yes,,,"Exhaustive enumeration to 100,000",0
 9961,solved,7,7,0.36835163755,0,30,-28,17,30,29,yes,,,"Exhaustive enumeration to 100,000",30,-28,17,30,29,yes,,,"Exhaustive enumeration to 100,000",0
 9962,solved,12,12,0.68611188432,0,22,-7,-7,22,21,yes,,,"Exhaustive enumeration to 100,000",22,-7,-7,22,21,yes,,,"Exhaustive enumeration to 100,000",0
